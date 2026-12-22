@@ -31,7 +31,7 @@ public partial class Workbench : Window
         InitializeComponent();
         _bridge = bridge;
         _bridge.Attach(this);
-        Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 90, 102, 201); // 和默认背景同色，避免加载时闪白
+        Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 35, 68, 88); // 和默认背景同色，避免加载时闪白
         SourceInitialized += (_, _) =>
         {
             // Windows 11 上让无边框窗口也有系统圆角（Windows 10 不支持，会是直角）

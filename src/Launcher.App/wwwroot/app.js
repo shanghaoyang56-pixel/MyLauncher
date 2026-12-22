@@ -49,17 +49,12 @@ const ENGINES = {
   google: { name: "Google", badge: "G" },
 };
 
-// 名字算出一个稳定的颜色，没有图标的条目用它做底色（只从几组好看的渐变里挑）
-const PALETTE = [
-  ["#5b8cff", "#3d5af1"], ["#7c6cff", "#5a3fd8"], ["#b06cff", "#8a3fd8"], ["#ff7aa8", "#e5487d"],
-  ["#ff9a62", "#f06b3c"], ["#ffc24d", "#f29a1f"], ["#3ccf9a", "#14a37a"], ["#36c2d9", "#1592b8"],
-  ["#6c8aa8", "#4a6582"], ["#f0708a", "#c94a6a"],
-];
+// 名字算出一个稳定的色相，没有图标的条目用它：浅底深字，和白底的网站图标放在一起不打架
+const HUES = [212, 232, 262, 330, 352, 18, 36, 152, 176, 194];
 function colorFor(name) {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  const [a, b] = PALETTE[h % PALETTE.length];
-  return `linear-gradient(145deg, ${a}, ${b})`;
+  return HUES[h % HUES.length];
 }
 
 function firstChar(name) {
@@ -71,7 +66,7 @@ function firstChar(name) {
 function letterIcon(ic, item) {
   ic.className = ic.className.replace(/\b(web|local|full)\b/g, "") + " letter";
   ic.textContent = firstChar(item.name);
-  ic.style.background = colorFor(item.name);
+  ic.style.setProperty("--hue", colorFor(item.name));
 }
 
 function makeIcon(item, sizeClass) {
@@ -113,8 +108,8 @@ function selectGroup(id) {
   if (!state.groups.some((g) => g.id === id)) id = state.groups[0] && state.groups[0].id;
   state.currentGroup = id;
   renderGroups();
-  renderWidgets();
   renderGrid();
+  $("gridWrap").scrollTop = 0;
 }
 
 // ---------- 网格 ----------
@@ -127,15 +122,10 @@ function applyLayout() {
   root.setProperty("--cell-h", icon + 30 + "px");
 }
 
-const isHome = () => state.groups.length > 0 && state.currentGroup === state.groups[0].id;
-
 function renderWidgets() {
   const box = $("widgets");
   box.replaceChildren();
-  box.classList.toggle("hidden", !isHome());
-  if (!isHome()) return;
-  box.append(clockWidget(), anniversaryWidget(), todoWidget());
-  tickClock();
+  box.append(anniversaryWidget(), todoWidget());
 }
 
 function renderGrid() {
@@ -182,42 +172,29 @@ function launch(id, admin = false) {
   send({ type: "launch", id, admin });
 }
 
-// ---------- 小组件：时钟 ----------
+// ---------- 时钟和时段 ----------
 
 const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
-let clockRefs = null;
 
-function clockWidget() {
-  const card = el("div", "card clock");
-  const left = el("div");
-  const time = el("div", "time");
-  const date = el("div", "date");
-  left.append(time, date);
-  const face = '<svg viewBox="0 0 100 100"><circle class="face" cx="50" cy="50" r="46"/>' +
-    Array.from({ length: 12 }, (_, i) => {
-      const a = (i * Math.PI) / 6, r1 = i % 3 === 0 ? 33 : 37, r2 = 40;
-      return `<line class="tick" x1="${50 + r1 * Math.sin(a)}" y1="${50 - r1 * Math.cos(a)}" x2="${50 + r2 * Math.sin(a)}" y2="${50 - r2 * Math.cos(a)}"/>`;
-    }).join("") +
-    '<line class="hand h" x1="50" y1="50" x2="50" y2="29"/><line class="hand m" x1="50" y1="50" x2="50" y2="19"/>' +
-    '<line class="hand s" x1="50" y1="57" x2="50" y2="15"/><circle cx="50" cy="50" r="3.5" fill="#fff"/></svg>';
-  const analog = svg(face);
-  card.append(left, analog);
-  const [h, m, sec] = analog.querySelectorAll(".hand");
-  clockRefs = { time, date, h, m, s: sec };
-  return card;
+// 内置壁纸的四个时段，配色在 app.css 里
+function phaseOf(hour) {
+  if (hour >= 5 && hour < 8) return "dawn";
+  if (hour >= 8 && hour < 17) return "day";
+  if (hour >= 17 && hour < 20) return "dusk";
+  return "night";
 }
+let forcedPhase = null; // 只在浏览器里预览时用
 
 function tickClock() {
-  if (!clockRefs || !clockRefs.time.isConnected) return;
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
-  clockRefs.time.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  clockRefs.date.textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS[now.getDay()]}`;
-  const sec = now.getSeconds(), min = now.getMinutes() + sec / 60, hr = (now.getHours() % 12) + min / 60;
-  clockRefs.h.setAttribute("transform", `rotate(${hr * 30} 50 50)`);
-  clockRefs.m.setAttribute("transform", `rotate(${min * 6} 50 50)`);
-  clockRefs.s.setAttribute("transform", `rotate(${sec * 6} 50 50)`);
+  const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  set($("clock").querySelector(".time"), `${pad(now.getHours())}:${pad(now.getMinutes())}`);
+  set($("clock").querySelector(".date"), `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS[now.getDay()]}`);
+  const phase = forcedPhase || phaseOf(now.getHours());
+  if (document.body.dataset.phase !== phase) document.body.dataset.phase = phase;
 }
+tickClock();
 setInterval(tickClock, 1000);
 
 // ---------- 小组件：纪念日 ----------
@@ -241,7 +218,7 @@ function anniversaryWidget() {
     const big = el("div", "days");
     if (days == null) {
       big.textContent = "设置日子";
-      big.style.fontSize = "18px";
+      big.classList.add("unset");
     } else {
       big.textContent = Math.abs(days).toLocaleString("zh-CN");
       big.appendChild(el("small", null, days >= 0 ? "天" : "天后"));
@@ -717,7 +694,7 @@ if (host) {
   const groupOf = (t) => (t === "ai-web" ? "ai" : t === "url" ? "web" : "tools");
   items.forEach((it) => (it.group = groupOf(it.type)));
   applyState({
-    settings: { wallpaperDim: 0.15 },
+    settings: { wallpaperDim: 0.25 },
     groups: [
       { id: "home", name: "首页常用", items: items.map((i) => i.id) },
       { id: "ai", name: "AI 专区", items: items.filter((i) => i.group === "ai").map((i) => i.id) },
@@ -736,6 +713,9 @@ if (host) {
       ],
     },
   });
+  // index.html?phase=dusk 可以预览某个时段：dawn / day / dusk / night
+  forcedPhase = new URLSearchParams(location.search).get("phase");
+  tickClock();
   if (location.hash === "#search") { searchInput.value = "c"; updateResults(); }
   if (location.hash === "#settings") $("settings").classList.remove("hidden");
   if (location.hash.startsWith("#group-")) selectGroup(location.hash.slice(7));
