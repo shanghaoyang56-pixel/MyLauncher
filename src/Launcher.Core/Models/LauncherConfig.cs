@@ -41,6 +41,13 @@ public sealed class LauncherSettings
     /// <summary>没选图片时内置远山的时段：auto（跟随时间）/ dawn / day / dusk / night。</summary>
     public string Scene { get; set; } = "auto";
 
+    /// <summary>分区栏：auto（鼠标移到左边才显示）/ always</summary>
+    public string Sidebar { get; set; } = "auto";
+
+    /// <summary>首页网格里的小组件。</summary>
+    public bool ShowAnniversary { get; set; } = true;
+    public bool ShowTodo { get; set; } = true;
+
     /// <summary>工作台小窗的宽和高（与 DPI 无关的像素，150% 缩放下实际占 1.5 倍屏幕像素）。</summary>
     public int WindowWidth { get; set; } = 960;
     public int WindowHeight { get; set; } = 600;

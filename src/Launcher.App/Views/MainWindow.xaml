@@ -3,70 +3,50 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:Launcher.App.Views"
         Title="MyLauncher" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
-        WindowStartupLocation="Manual" Width="960" Height="600" Background="#234458" AllowDrop="True"
+        WindowStartupLocation="Manual" Width="960" Height="600" Background="#1B1D21" AllowDrop="True"
         FontFamily="{x:Static v:Palette.Ui}" FontSize="13" UseLayoutRounding="True">
     <Grid x:Name="Root">
         <v:Scenery x:Name="Scene" />
         <Image x:Name="Wallpaper" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-        <Rectangle x:Name="Dim" Fill="#07121D" IsHitTestVisible="False" />
+        <Rectangle x:Name="Dim" Fill="Black" IsHitTestVisible="False" />
 
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="56" /><ColumnDefinition Width="24" /><ColumnDefinition Width="208" /><ColumnDefinition Width="24" /><ColumnDefinition /><ColumnDefinition Width="24" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition Height="88" /><RowDefinition /></Grid.RowDefinitions>
+        <!-- 中间一列：搜索框、网格（或任务页），壁纸从四周完整露出来 -->
+        <Grid Margin="64,0">
+            <Grid.RowDefinitions><RowDefinition Height="92" /><RowDefinition /></Grid.RowDefinitions>
 
-            <!-- 分区栏 -->
-            <Border Grid.RowSpan="2" Background="{x:Static v:Palette.Glass}">
-                <DockPanel LastChildFill="False" Margin="8,24,8,14">
-                    <StackPanel x:Name="Rail" DockPanel.Dock="Top" />
-                    <StackPanel x:Name="RailBottom" DockPanel.Dock="Bottom" />
-                </DockPanel>
-            </Border>
+            <ScrollViewer x:Name="GridScroll" Grid.Row="1" Margin="-13,0" VerticalScrollBarVisibility="Hidden" Focusable="False">
+                <v:TilePanel x:Name="Tiles" Margin="0,4,0,24" KeyboardNavigation.DirectionalNavigation="Contained" />
+            </ScrollViewer>
+            <DockPanel x:Name="TaskPage" Grid.Row="1" MaxWidth="720" Margin="0,0,0,22" Visibility="Collapsed" />
 
-            <!-- 时钟 -->
-            <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                <TextBlock x:Name="ClockTime" FontFamily="{x:Static v:Palette.Digits}" FontWeight="Light" FontSize="42" LineHeight="44" LineStackingStrategy="BlockLineHeight" Foreground="White" />
-                <TextBlock x:Name="ClockDate" FontSize="12" Foreground="White" Margin="1,2,0,0" />
-            </StackPanel>
-
-            <!-- 小组件 -->
-            <Grid Grid.Column="2" Grid.Row="1" Margin="0,0,0,20">
-                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
-                <Button x:Name="Anniversary" Style="{StaticResource RowButton}" Background="{x:Static v:Palette.Glass}" BorderBrush="{x:Static v:Palette.GlassEdge}" BorderThickness="1" Padding="14,12" Margin="0,0,0,12" />
-                <Border x:Name="TodayCard" Grid.Row="1" Background="{x:Static v:Palette.Glass}" BorderBrush="{x:Static v:Palette.GlassEdge}" BorderThickness="1" CornerRadius="12" Padding="8,8,8,10" VerticalAlignment="Top" />
-            </Grid>
-
-            <!-- 搜索 -->
-            <Border Grid.Column="4" Height="44" VerticalAlignment="Center" CornerRadius="12" Background="{x:Static v:Palette.Search}">
+            <Border x:Name="SearchBar" Height="44" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="12" Background="{x:Static v:Palette.Search}">
                 <DockPanel>
                     <Button x:Name="EngineButton" Style="{StaticResource GhostButton}" DockPanel.Dock="Left" Margin="7,0,0,0" Padding="8,5" VerticalAlignment="Center" />
                     <TextBlock x:Name="HotkeyHint" DockPanel.Dock="Right" FontSize="11" Foreground="{x:Static v:Palette.InkDim}" VerticalAlignment="Center" Margin="0,0,14,0" />
                     <TextBox x:Name="SearchBox" Style="{StaticResource InputBase}" Background="Transparent" Foreground="{x:Static v:Palette.Ink}" FontSize="14" Padding="4,0" />
                 </DockPanel>
             </Border>
-
-            <!-- 图标网格 / 任务页 -->
-            <ScrollViewer x:Name="GridScroll" Grid.Column="4" Grid.Row="1" Margin="-13,0" VerticalScrollBarVisibility="Hidden" Focusable="False">
-                <v:TilePanel x:Name="Tiles" Margin="0,0,0,20" KeyboardNavigation.DirectionalNavigation="Contained" />
-            </ScrollViewer>
-            <DockPanel x:Name="TaskPage" Grid.Column="4" Grid.Row="1" Margin="0,0,0,20" Visibility="Collapsed" />
-
-            <!-- 搜索结果 -->
-            <Border x:Name="Results" Grid.Column="4" Grid.Row="1" Margin="0,-16,0,20" VerticalAlignment="Top" Padding="5" CornerRadius="12"
+            <Border x:Name="Results" Grid.Row="1" Margin="0,-18,0,20" VerticalAlignment="Top" HorizontalAlignment="Center" Padding="5" CornerRadius="12"
                     Background="{x:Static v:Palette.Paper}" BorderBrush="{x:Static v:Palette.Line}" BorderThickness="1" Visibility="Collapsed">
                 <StackPanel x:Name="ResultList" />
             </Border>
         </Grid>
 
-        <!-- 右侧面板：设置、编辑任务、编辑快捷方式、脚本输出 -->
+        <!-- 分区栏：默认藏起来，鼠标移到左边才出现；齿轮一直在 -->
+        <Rectangle x:Name="RailHint" Width="3" Height="44" RadiusX="1.5" RadiusY="1.5" Fill="#66FFFFFF" HorizontalAlignment="Left" Margin="4,0" />
+        <Border x:Name="RailHost" Width="56" HorizontalAlignment="Left" Background="{x:Static v:Palette.Glass}" Visibility="Collapsed">
+            <StackPanel x:Name="Rail" VerticalAlignment="Center" Margin="8,0" />
+        </Border>
+        <StackPanel x:Name="RailBottom" Width="40" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,0,0,10" />
+
+        <!-- 弹窗：设置、编辑任务、编辑快捷方式、脚本输出 -->
         <Grid x:Name="SheetLayer" Visibility="Collapsed">
-            <Rectangle x:Name="Scrim" Fill="#5207121D" />
-            <Border x:Name="Sheet" HorizontalAlignment="Right" Margin="12" CornerRadius="14" Background="{x:Static v:Palette.Paper}" />
+            <Rectangle x:Name="Scrim" Fill="#73000000" />
+            <Border x:Name="Sheet" HorizontalAlignment="Center" Margin="24" CornerRadius="14" Background="{x:Static v:Palette.Paper}" />
         </Grid>
 
-        <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="40,0,40,22" Padding="14,8" CornerRadius="10" Background="#F217293A" Visibility="Collapsed" />
-        <Border x:Name="DropHint" BorderBrush="#B3FFFFFF" BorderThickness="2" CornerRadius="16" Margin="10" Background="#8007121D" IsHitTestVisible="False" Visibility="Collapsed">
+        <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="40,0,40,22" Padding="14,8" CornerRadius="10" Background="#F2202226" Visibility="Collapsed" />
+        <Border x:Name="DropHint" BorderBrush="#B3FFFFFF" BorderThickness="2" CornerRadius="16" Margin="10" Background="#99000000" IsHitTestVisible="False" Visibility="Collapsed">
             <TextBlock Text="松开即可添加到当前分区" Foreground="White" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
     </Grid>

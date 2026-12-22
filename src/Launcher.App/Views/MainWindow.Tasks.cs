@@ -6,6 +6,7 @@ public partial class MainWindow
     private string _taskView = "today";
     private string? _taskProject;
     private StackPanel? _taskList;
+    private readonly Border _todayCard = new() { Background = Palette.Glass, BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(8, 6, 8, 8) };
     private StackPanel? _todayList;
     private TextBlock? _todayCount;
 
@@ -30,13 +31,16 @@ public partial class MainWindow
             head.Padding = new Thickness(8, 4, 8, 4);
             _todayList = new StackPanel();
             var input = QuickInput("记一条，回车保存");
-            TodayCard.Child = new DockPanel
+            input.Height = 28;
+            _todayCard.Child = new DockPanel
             {
-                Children = { head.Dock(Dock.Top), input.Margin(2, 6, 2).Dock(Dock.Bottom), new ScrollViewer { Content = _todayList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } },
+                Children = { head.Dock(Dock.Top), input.Margin(2, 4, 2).Dock(Dock.Bottom), new ScrollViewer { Content = _todayList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } },
             };
         }
         var tasks = _hub.Tasks.Query("today").Concat(_hub.Tasks.Query("open").Where(t => t.Due is null && t.Status != TaskStatuses.Doing)).ToList();
-        _todayCount!.Text = tasks.Count > 0 ? $"{tasks.Count} 项" : "";
+        var mine = tasks.Count(Plans.NeedsUser);
+        _todayCount!.Text = mine > 0 ? $"{mine} 件等你决定" : tasks.Count > 0 ? $"{tasks.Count} 项" : "";
+        _todayCount.Foreground = mine > 0 ? Palette.Priority[2] : Palette.TextDim;
         _todayList.Children.Clear();
         foreach (var t in tasks.Take(50)) _todayList.Children.Add(TaskRow(t, compact: true));
         if (tasks.Count == 0) _todayList.Children.Add(Ui.Text("今天没有待办", 12, Palette.TextDim).Margin(8, 8, 0, 6));
@@ -189,10 +193,20 @@ public partial class MainWindow
 
         var title = Ui.Text(t.Title, compact ? 12.5 : 13.5, t.IsDone ? Palette.TextDim : Palette.Text);
         if (t.IsDone) title.TextDecorations = TextDecorations.Strikethrough;
-        if (compact) { title.TextWrapping = TextWrapping.Wrap; title.MaxHeight = 36; }
+        if (compact)
+        {
+            // 小组件里一条一行，右边只写最要紧的一项
+            var tag = Plans.NeedsUser(t) ? "等你决定" : t.Due is { } day && day != Today ? DayLabel(day) : t.Time?.ToString("HH:mm") ?? "";
+            var line = Ui.Button("RowButton", new DockPanel { Children = { Ui.Text(tag, 11.5, late ? Palette.Late : Plans.NeedsUser(t) ? Palette.Priority[2] : Palette.TextDim).Margin(8).Dock(Dock.Right), title } },
+                () => { if (t.Plan is null) OpenTaskSheet(t); else OpenPlan(t.Id); }, Meta(t));
+            line.Padding = new Thickness(4, 2, 6, 2);
+            line.ContextMenu = new ContextMenu();
+            line.ContextMenuOpening += (_, _) => line.ContextMenu = TaskMenu(t);
+            return new DockPanel { Margin = new Thickness(2, 0, 0, 0), Children = { check.Dock(Dock.Left), line } };
+        }
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title } };
         // 逾期的写出是哪天；卡片里今天的不用再写“今天”
-        var meta = Meta(t, withDay: late || compact && t.Due is not null && t.Due != Today || _taskView is "done" && !compact);
+        var meta = Meta(t, withDay: late || _taskView == "done");
         if (meta.Length > 0) text.Children.Add(Ui.Text(meta, 11.5, late ? Palette.Late : Plans.NeedsUser(t) ? Palette.Priority[2] : Palette.TextDim).Margin(0, 1));
 
         var row = Ui.Button("RowButton", text, () => { if (t.Plan is null) OpenTaskSheet(t); else OpenPlan(t.Id); });
@@ -200,7 +214,7 @@ public partial class MainWindow
         row.VerticalAlignment = VerticalAlignment.Center;
         row.ContextMenu = new ContextMenu();
         row.ContextMenuOpening += (_, _) => row.ContextMenu = TaskMenu(t);
-        return new DockPanel { Margin = new Thickness(2, compact ? 0 : 2, 0, compact ? 0 : 2), Children = { check.Dock(Dock.Left), row } };
+        return new DockPanel { Margin = new Thickness(2, 2, 0, 2), Children = { check.Dock(Dock.Left), row } };
     }
 
     private void SetDone(TaskItem t, bool done)

@@ -40,8 +40,10 @@ public partial class MainWindow : Window
         _clock.Tick += (_, _) => Tick();
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
         Deactivated += (_, _) => { if (_modalDepth == 0 && _hub.Config.Settings.HideOnBlur && IsVisible) _app.HidePanel(); };
-        Anniversary.Click += (_, _) => OpenAnniversarySheet();
         Scrim.MouseLeftButtonDown += (_, _) => CloseSheet();
+        // 鼠标靠近左边时显示分区栏
+        PreviewMouseMove += (_, e) => ShowRail(e.GetPosition(this).X < (RailHost.IsVisible ? 64 : 48));
+        MouseLeave += (_, _) => ShowRail(false);
         SetUpItems();
         Refresh();
     }
@@ -109,12 +111,22 @@ public partial class MainWindow : Window
         var c = _hub.Config;
         if (_page != TasksPage && c.Groups.All(g => g.Id != _page)) _page = c.Groups.FirstOrDefault()?.Id ?? TasksPage;
         RefreshBackground();
+        SearchBar.Width = Results.Width = Math.Clamp(c.Settings.WindowWidth * 0.52, 420, 640);
         RefreshRail();
+        ShowRail(RailHost.IsVisible && RailHost.IsMouseOver);
         RefreshAnniversary();
         RefreshSearchBar();
         RefreshPage();
         RefreshTasks();
         Tick();
+    }
+
+    private void ShowRail(bool near)
+    {
+        var show = near && SheetLayer.Visibility != Visibility.Visible || _hub.Config.Settings.Sidebar == "always";
+        if (show == RailHost.IsVisible) return;
+        RailHost.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        RailHint.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void RefreshPage()
@@ -149,7 +161,9 @@ public partial class MainWindow : Window
         }
         Rail.Children.Add(new System.Windows.Shapes.Rectangle { Height = 1, Fill = Palette.GlassHover, Margin = new Thickness(8, 6, 8, 12) });
         Rail.Children.Add(RailButton(Icons.Tasks, "任务  Ctrl+0", _page == TasksPage, GoToTasks));
-        RailBottom.Children.Add(RailButton(Icons.Settings, "设置", false, OpenSettingsSheet));
+        var gear = RailButton(Icons.Gear, "设置", false, () => OpenSettingsSheet());
+        gear.Margin = default;
+        RailBottom.Children.Add(gear);
     }
 
     private static Button RailButton(string icon, string tip, bool active, Action click)
@@ -185,11 +199,8 @@ public partial class MainWindow : Window
     private void Tick()
     {
         var now = DateTime.Now;
-        var time = now.ToString("HH:mm");
-        if (ClockTime.Text != time)
+        if (_dial.Show(now))
         {
-            ClockTime.Text = time;
-            ClockDate.Text = now.ToString("M月d日 dddd", Zh);
             if (_hub.Config.Settings.Scene == "auto") Scene.Phase = Scenery.PhaseAt(now);
         }
         RefreshRunSheet();

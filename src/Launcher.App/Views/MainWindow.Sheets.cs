@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using System.Windows.Shapes;
+using Path = System.IO.Path;
 using Launcher.App.Services;
 using Microsoft.Win32;
 
@@ -13,7 +15,8 @@ public partial class MainWindow
     private Button? _runButton;
     private long _runVersion;
 
-    private void OpenSheet(string title, double width, UIElement body, UIElement? footer = null)
+    /// <param name="fill">撑满高度，给长文本用；否则按内容高度居中。</param>
+    private void OpenSheet(string title, double width, UIElement body, UIElement? footer = null, bool fill = false)
     {
         _shownRun = null;
         Toast.Visibility = Visibility.Collapsed; // 旧提示不要盖住新面板
@@ -22,9 +25,19 @@ public partial class MainWindow
         var panel = new DockPanel { Children = { head.Dock(Dock.Top) } };
         if (footer is FrameworkElement f) panel.Children.Add(f.Margin(20, 10, 20, 16).Dock(Dock.Bottom));
         panel.Children.Add(body);
+        ShowSheet(panel, width);
+        Sheet.VerticalAlignment = fill ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+    }
+
+    private void ShowSheet(UIElement content, double width)
+    {
+        Sheet.HorizontalAlignment = HorizontalAlignment.Center;
         Sheet.Width = width;
-        Sheet.Child = panel;
+        Sheet.Height = double.NaN;
+        Sheet.Margin = new Thickness(24);
+        Sheet.Child = content;
         SheetLayer.Visibility = Visibility.Visible;
+        ShowRail(false);
         KeyboardNavigation.SetTabNavigation(Sheet, KeyboardNavigationMode.Cycle);
     }
 
@@ -258,7 +271,7 @@ public partial class MainWindow
     {
         var text = new TextBox
         {
-            IsReadOnly = true, BorderThickness = new Thickness(0), Background = Palette.Ink, Foreground = Palette.Brush("#E6EEF2"),
+            MinHeight = 260, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Palette.Ink, Foreground = Palette.Brush("#E6EEF2"),
             FontFamily = Palette.Mono, FontSize = 12.5, Padding = new Thickness(14, 12, 6, 12), TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, IsUndoEnabled = false,
         };
@@ -274,7 +287,7 @@ public partial class MainWindow
         };
         var copy = Ui.Button("GhostButton", "复制输出", () => { Copy(text.Text); ShowToast("已复制"); });
         OpenSheet(run.Name, Math.Min(620, ActualWidth - 90), new Border { Margin = new Thickness(12, 0, 12, 0), CornerRadius = new CornerRadius(8), Background = Palette.Ink, Child = text },
-            new DockPanel { LastChildFill = true, Children = { button.Dock(Dock.Right), copy.Margin(0, 0, 8).Dock(Dock.Right), status } });
+            new DockPanel { LastChildFill = true, Children = { button.Dock(Dock.Right), copy.Margin(0, 0, 8).Dock(Dock.Right), status } }, fill: true);
         (_shownRun, _runText, _runStatus, _runButton, _runVersion) = (run, text, status, button, -1);
         RefreshRunSheet();
         FocusLater(button);
@@ -304,6 +317,11 @@ public partial class MainWindow
 
     // ---------- 纪念日 ----------
 
+    private readonly Grid _anniversary = new() { Cursor = Cursors.Hand, ToolTip = "点击修改" };
+    private readonly ClockDial _dial = new() { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 20, 14) };
+    private Rectangle? _anniversaryBack;
+    private string? _anniversaryImage;
+
     private void RefreshAnniversary()
     {
         var a = _hub.Widgets.Load()["anniversary"] as JsonObject;
@@ -311,22 +329,46 @@ public partial class MainWindow
         var has = DateOnly.TryParseExact(a?["date"]?.ToString(), "yyyy-MM-dd", out var date);
         var days = Today.DayNumber - date.DayNumber;
 
-        var number = new TextBlock { Foreground = Palette.Text, Margin = new Thickness(0, 4, 0, 2) };
+        if (_anniversaryBack is null)
+        {
+            _anniversaryBack = new Rectangle { RadiusX = 14, RadiusY = 14 };
+            _anniversary.MouseLeftButtonUp += (_, _) => OpenAnniversarySheet();
+            _anniversary.SizeChanged += (_, e) => _dial.Width = Math.Max(0, e.NewSize.Height - 28);
+        }
+        var path = Wallpapers.Resolve(_hub.ConfigFile.DataDirectory, a?["image"]?.ToString());
+        var key = path is null ? "" : path + File.GetLastWriteTimeUtc(path).Ticks;
+        if (_anniversaryBack.Fill is null || key != _anniversaryImage)
+        {
+            _anniversaryImage = key;
+            var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            var image = path is null ? null : Wallpapers.Load(path, (int)(400 * scale), (int)(170 * scale));
+            _anniversaryBack.Fill = image is not null
+                ? new ImageBrush(image) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top }
+                : new LinearGradientBrush(Color.FromRgb(0x2F, 0x4C, 0x7C), Color.FromRgb(0xC9, 0x86, 0x7E), 20);
+        }
+
+        var number = new TextBlock { Foreground = Palette.Text, VerticalAlignment = VerticalAlignment.Center };
         if (has)
         {
-            number.Inlines.Add(new System.Windows.Documents.Run(Math.Abs(days).ToString("N0")) { FontFamily = Palette.Digits, FontSize = 32 });
-            number.Inlines.Add(new System.Windows.Documents.Run(days >= 0 ? "  天" : "  天后") { FontSize = 12, Foreground = Palette.TextDim });
+            number.Inlines.Add(new System.Windows.Documents.Run(Math.Abs(days).ToString("N0")) { FontFamily = Palette.Digits, FontSize = 38, FontWeight = FontWeights.SemiBold });
+            number.Inlines.Add(new System.Windows.Documents.Run(days >= 0 ? "  天" : "  天后") { FontSize = 13 });
         }
-        else number.Inlines.Add(new System.Windows.Documents.Run("设置日子") { FontSize = 18 });
-        Anniversary.Content = new StackPanel
-        {
-            Children =
-            {
-                Ui.Text(title, 13, bold: true), number,
-                Ui.Text(!has ? "点这里填标题和日期" : days >= 0 ? $"始于 {date.ToString("yyyy年M月d日", Zh)}" : $"{date.ToString("yyyy年M月d日", Zh)} 到来", 12, Palette.TextDim),
-            },
-        };
+        else number.Inlines.Add(new System.Windows.Documents.Run("点这里设置日子") { FontSize = 17 });
+        var top = Ui.Text(title, 13.5);
+        top.VerticalAlignment = VerticalAlignment.Top;
+        var bottom = Ui.Text(has ? date.ToString("yyyy年M月d日", Zh) : "", 12.5, Palette.TextDim);
+        bottom.VerticalAlignment = VerticalAlignment.Bottom;
+
+        _anniversary.Children.Clear();
+        _anniversary.Children.Add(_anniversaryBack);
+        // 左边压暗一点，任何图片上字都看得清
+        _anniversary.Children.Add(new Rectangle { RadiusX = 14, RadiusY = 14, Fill = new LinearGradientBrush(Color.FromArgb(150, 0, 0, 0), Color.FromArgb(40, 0, 0, 0), 0) });
+        _anniversary.Children.Add(new Grid { Margin = new Thickness(20, 16, 150, 16), Children = { top, number, bottom } });
+        _anniversary.Children.Add(_dial);
+        _dial.Show(DateTime.Now);
     }
+
+    private const string ImageFilter = "图片|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif;*.tif;*.tiff;*.heic|所有文件|*.*";
 
     private void OpenAnniversarySheet()
     {
@@ -334,16 +376,25 @@ public partial class MainWindow
         var a = all["anniversary"] as JsonObject;
         var title = Ui.Input("PaperInput", "例如 在一起", a?["title"]?.ToString() ?? "");
         var date = Ui.Input("PaperInput", "例如 2023-05-20", a?["date"]?.ToString() ?? "");
+        var image = a?["image"]?.ToString() ?? "";
+        var clear = Ui.Button("GhostButton", "不用图片", () => { }).Margin(6);
+        var pick = Ui.Button("PaperButton", image.Length > 0 ? "换一张" : "选图片…", () =>
+        {
+            var d = new OpenFileDialog { Title = "选择卡片图片", Filter = ImageFilter };
+            if (RunModal(() => d.ShowDialog(this)) == true) Try(() => { image = Wallpapers.Import(_hub.ConfigFile.DataDirectory, d.FileName, "card", 1000); clear.Visibility = Visibility.Visible; ShowToast("图片已选好，点保存生效"); });
+        });
+        clear.Visibility = image.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        clear.Click += (_, _) => { image = ""; clear.Visibility = Visibility.Collapsed; };
         void Save()
         {
             var ok = DateOnly.TryParseExact(date.Text.Trim(), ["yyyy-M-d", "yyyy/M/d", "yyyy年M月d日"], Zh, System.Globalization.DateTimeStyles.None, out var d);
             if (!ok && date.Text.Trim().Length > 0) { ShowToast("日期要写成 2023-05-20 这样", true); return; }
-            all["anniversary"] = new JsonObject { ["title"] = title.Text.Trim(), ["date"] = ok ? d.ToString("yyyy-MM-dd") : "" };
+            all["anniversary"] = new JsonObject { ["title"] = title.Text.Trim(), ["date"] = ok ? d.ToString("yyyy-MM-dd") : "", ["image"] = image };
             if (!_hub.Widgets.TrySave(all, out var error)) { ShowToast(error!, true); return; }
             CloseSheet();
             RefreshAnniversary();
         }
-        var body = new StackPanel { Children = { Ui.Field("标题", title), Ui.Field("日期", date) } };
+        var body = new StackPanel { Children = { Ui.Field("标题", title), Ui.Field("日期", date), Ui.Field("卡片图片", new StackPanel { Orientation = Orientation.Horizontal, Children = { pick, clear } }) } };
         body.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Save(); } };
         OpenSheet("纪念日", 340, Scroll(body), Footer("保存", Save, null));
         FocusLater(title);
@@ -351,7 +402,9 @@ public partial class MainWindow
 
     // ---------- 设置 ----------
 
-    private void OpenSettingsSheet()
+    /// <summary>左下角弹出，左边导航、右边内容。</summary>
+    /// <param name="open">先打开第几栏。</param>
+    private void OpenSettingsSheet(int open = 0)
     {
         var s = _hub.Config.Settings;
         TextBlock Note(string text)
@@ -369,7 +422,7 @@ public partial class MainWindow
         // 背景
         var pick = Ui.Button("PaperButton", "选图片…", () =>
         {
-            var d = new OpenFileDialog { Title = "选择背景图片", Filter = "图片|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif;*.tif;*.tiff;*.heic|所有文件|*.*" };
+            var d = new OpenFileDialog { Title = "选择背景图片", Filter = ImageFilter };
             if (RunModal(() => d.ShowDialog(this)) != true) return;
             TryConfig(() =>
             {
@@ -449,20 +502,76 @@ public partial class MainWindow
         var config = Ui.Button("PaperButton", "打开 config.json", _app.OpenConfigFile);
         var folder = Ui.Button("PaperButton", "打开数据文件夹", _app.OpenDataFolder).Margin(8);
 
-        using var me = System.Diagnostics.Process.GetCurrentProcess();
-        var body = new StackPanel
+        var sidebar = new CheckBox { Style = Ui.Style("PaperCheck"), Content = "一直显示左边的分区栏", IsChecked = s.Sidebar == "always" };
+        sidebar.Click += (_, _) => { SaveSettings(x => x.Sidebar = sidebar.IsChecked == true ? "always" : "auto"); ShowRail(false); };
+        CheckBox Toggle(string text, bool on, Action<LauncherSettings, bool> set)
         {
-            Children =
-            {
+            var c = new CheckBox { Style = Ui.Style("PaperCheck"), Content = text, IsChecked = on, Margin = new Thickness(0, 10, 0, 0) };
+            c.Click += (_, _) => SaveSettings(x => set(x, c.IsChecked == true));
+            return c;
+        }
+        var engine = Ui.Chips("PaperChip", Engines, s.SearchEngine, v => SaveSettings(x => x.SearchEngine = v));
+
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        (string Name, string Icon, UIElement[] Items)[] pages =
+        [
+            ("常规", Icons.Settings,
+            [
                 Ui.Field("窗口大小", size), Ui.Field("图标大小", iconSize),
-                Ui.Field("背景", new StackPanel { Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { pick, reset } }, scene } }),
-                Ui.Field("背景暗度，图片太亮时调高", dim),
-                planner,
-                Ui.Field("AI 接口", new StackPanel { Children = { apiOn, apiNote, new WrapPanel { Margin = new Thickness(0, 9, 0, 0), Children = { copyCommand, copyToken } }, newToken } }),
-                Ui.Field("启动和收起", new StackPanel { Children = { autostart, blur, Note($"{s.Hotkeys.TogglePanel} 呼出或收起，热键和分区在 config.json 里改，保存后自动生效。") } }),
-                Ui.Field("数据", new StackPanel { Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { config, folder } }, Note($"现在占用内存 {me.WorkingSet64 / 1048576.0:0} MB，收起 20 秒后会释放界面。") } }),
-            },
+                Ui.Field("首页", new StackPanel { Children = { sidebar, Toggle("显示纪念日", s.ShowAnniversary, (x, v) => x.ShowAnniversary = v), Toggle("显示待办", s.ShowTodo, (x, v) => x.ShowTodo = v) } }),
+            ]),
+            ("壁纸", Icons.Image,
+            [
+                Ui.Field("自己的图片", new StackPanel { Orientation = Orientation.Horizontal, Children = { pick, reset } }),
+                Ui.Field("内置远山", scene), Ui.Field("暗度，图片太亮时调高", dim),
+            ]),
+            ("搜索引擎", Icons.Search, [Ui.Field("回车时用哪个搜索", engine), Note("直接打字就会搜索，快捷方式和任务排在前面。")]),
+            ("AI 起草", Icons.ForGroup("ai"), [planner]),
+            ("AI 接口", Icons.Plug, [apiOn, apiNote, new WrapPanel { Margin = new Thickness(0, 12, 0, 0), Children = { copyCommand, copyToken } }, newToken]),
+            ("启动和收起", Icons.Power, [autostart, blur, Note($"{s.Hotkeys.TogglePanel} 呼出或收起，热键在 config.json 里改，保存后自动生效。")]),
+            ("数据", Icons.Folder,
+            [
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { config, folder } },
+                Note($"现在占用内存 {me.WorkingSet64 / 1048576.0:0} MB，收起 20 秒后会释放界面。"),
+            ]),
+        ];
+
+        var heading = Ui.Text("", 15, Palette.Ink, bold: true);
+        var content = new StackPanel();
+        void Show(int i)
+        {
+            heading.Text = pages[i].Name;
+            content.Children.Clear();
+            foreach (var x in pages[i].Items) content.Children.Add(x);
+        }
+        var nav = new StackPanel();
+        for (var i = 0; i < pages.Length; i++)
+        {
+            var index = i;
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var item = new RadioButton { Style = Ui.Style("NavChip"), Content = row, IsChecked = i == open };
+            var name = new TextBlock { Text = pages[i].Name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            row.Children.Add(Icons.Draw(pages[i].Icon, 17));
+            row.Children.Add(name);
+            item.Checked += (_, _) => Show(index);
+            nav.Children.Add(item);
+        }
+        Show(open);
+        var version = Ui.Text($"MyLauncher {typeof(App).Assembly.GetName().Version?.ToString(2)}", 11.5, Palette.InkDim).Margin(10, 0, 0, 2);
+        var side = new Border
+        {
+            Width = 176, Background = Palette.Nav, CornerRadius = new CornerRadius(14, 0, 0, 14), Padding = new Thickness(12, 16, 12, 14),
+            Child = new DockPanel { LastChildFill = false, Children = { nav.Dock(Dock.Top), version.Dock(Dock.Bottom) } },
         };
-        OpenSheet("设置", 380, Scroll(body));
+        var close = Ui.IconButton("GhostButton", Icons.Close, 30, 16, "关闭", CloseSheet);
+        var top = new DockPanel { Margin = new Thickness(28, 18, 14, 16), Children = { close.Dock(Dock.Right), heading } };
+        var main = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(28, 0, 28, 0), Margin = new Thickness(0, 0, 0, 16), Focusable = false };
+        _shownRun = null;
+        Toast.Visibility = Visibility.Collapsed;
+        ShowSheet(new DockPanel { Children = { side.Dock(Dock.Left), top.Dock(Dock.Top), main } }, Math.Min(660, Width - 80));
+        Sheet.HorizontalAlignment = HorizontalAlignment.Left;
+        Sheet.VerticalAlignment = VerticalAlignment.Bottom;
+        Sheet.Margin = new Thickness(16, 16, 16, 60); // 停在齿轮上方
+        Sheet.Height = Math.Min(460, ActualHeight - 76);
     }
 }

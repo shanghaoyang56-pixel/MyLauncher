@@ -4,7 +4,7 @@
 
     <Style x:Key="FocusRing">
         <Setter Property="Control.Template">
-            <Setter.Value><ControlTemplate><Rectangle Stroke="#2F8FB3" StrokeThickness="2" RadiusX="9" RadiusY="9" Margin="-2" /></ControlTemplate></Setter.Value>
+            <Setter.Value><ControlTemplate><Rectangle Stroke="#6AA5FF" StrokeThickness="2" RadiusX="9" RadiusY="9" Margin="-2" /></ControlTemplate></Setter.Value>
         </Setter>
     </Style>
 
@@ -51,6 +51,23 @@
             <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="White" /></Trigger>
         </Style.Triggers>
     </Style>
+    <!-- 设置左侧的导航 -->
+    <Style x:Key="NavChip" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{x:Static v:Palette.Ink}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="B" CornerRadius="8" Padding="10,8" Margin="0,0,0,2" Background="Transparent"><ContentPresenter VerticalAlignment="Center" /></Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{x:Static v:Palette.PaperHover}" /></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="B" Property="Background" Value="White" /><Setter Property="Foreground" Value="{x:Static v:Palette.Accent}" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="PaperButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
         <Setter Property="Foreground" Value="{x:Static v:Palette.Ink}" />
         <Setter Property="Background" Value="White" />
@@ -58,7 +75,7 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="13,6" />
         <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#EDF2F4" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#F3F5F8" /></Trigger>
         </Style.Triggers>
     </Style>
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
@@ -135,9 +152,9 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="B" CornerRadius="8" Padding="10,5" Background="#0D17293A"><ContentPresenter VerticalAlignment="Center" /></Border>
+                    <Border x:Name="B" CornerRadius="8" Padding="10,5" Background="#0F242830"><ContentPresenter VerticalAlignment="Center" /></Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#1A17293A" /></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#1C242830" /></Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="B" Property="Background" Value="{x:Static v:Palette.Accent}" />
                             <Setter Property="Foreground" Value="White" />
@@ -177,7 +194,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <DockPanel Background="Transparent">
-                        <Border x:Name="T" DockPanel.Dock="Right" Width="34" Height="20" CornerRadius="10" Background="#3317293A" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <Border x:Name="T" DockPanel.Dock="Right" Width="34" Height="20" CornerRadius="10" Background="#33242830" VerticalAlignment="Center" Margin="10,0,0,0">
                             <Ellipse x:Name="K" Width="14" Height="14" Fill="White" HorizontalAlignment="Left" Margin="3,0" />
                         </Border>
                         <ContentPresenter VerticalAlignment="Center" />
@@ -257,7 +274,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid Background="Transparent">
-                        <Border Height="4" CornerRadius="2" Background="#2617293A" VerticalAlignment="Center" />
+                        <Border Height="4" CornerRadius="2" Background="#22242830" VerticalAlignment="Center" />
                         <Track x:Name="PART_Track">
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton Command="Slider.DecreaseLarge" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"><Border Height="4" CornerRadius="2" Background="{x:Static v:Palette.Accent}" VerticalAlignment="Center" /></Border></ControlTemplate></RepeatButton.Template></RepeatButton>

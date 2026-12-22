@@ -47,16 +47,50 @@ public partial class MainWindow
     private void RefreshTiles()
     {
         Tiles.CellWidth = IconSize + 26;
-        Tiles.CellHeight = IconSize + 32;
+        Tiles.CellHeight = IconSize + 26;
         Tiles.Children.Clear();
+        if (_page == _hub.Config.Groups[0].Id)
+        {
+            if (_hub.Config.Settings.ShowAnniversary) Tiles.Children.Add(Widget(ref _anniversaryTile, _anniversary, "纪念日", 4, 2));
+            if (_hub.Config.Settings.ShowTodo) Tiles.Children.Add(Widget(ref _todoTile, _todayCard, "待办", 3, 2));
+        }
         foreach (var item in ConfigService.ItemsForGroup(_hub.Config, _page)) Tiles.Children.Add(Tile(item));
 
         var add = new Border
         {
-            Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(IconSize * 0.24), Background = Palette.Glass,
+            Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(IconSize * 0.25), Background = Palette.GlassHover,
             BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), Child = Icons.Draw(Icons.Plus, 22, Palette.Text),
         };
         Tiles.Children.Add(TileButton(add, "添加", "添加网址、程序、文件夹或脚本", () => OpenItemSheet(null)));
+    }
+
+    private Grid? _anniversaryTile, _todoTile;
+
+    /// <summary>小组件：上面是卡片，左右边缘和图标对齐，下面和图标一样带名字。</summary>
+    private Grid Widget(ref Grid? tile, FrameworkElement card, string name, int cols, int rows)
+    {
+        if (tile is null)
+        {
+            var label = Label(name);
+            Grid.SetRow(label, 1);
+            tile = new Grid { RowDefinitions = { new(), new() { Height = GridLength.Auto } }, Children = { card, label } };
+            TilePanel.SetSpan(tile, new Size(cols, rows));
+        }
+        card.Margin = new Thickness((Tiles.CellWidth - IconSize) / 2, 0, (Tiles.CellWidth - IconSize) / 2, 0);
+        return tile;
+    }
+
+    /// <summary>名字下面垫一层偏移 1px 的深色，浅色壁纸上也看得清，比阴影特效省得多。</summary>
+    private Grid Label(string name)
+    {
+        TextBlock Text(Brush color)
+        {
+            var t = Ui.Text(name, 12, color);
+            t.MaxWidth = IconSize + 26;
+            t.HorizontalAlignment = HorizontalAlignment.Center;
+            return t;
+        }
+        return new Grid { Height = 16, Margin = new Thickness(0, 7, 0, 3), Children = { Text(ShadeBrush).Margin(0, 1.2), Text(Palette.Text) } };
     }
 
     private Button Tile(Item item)
@@ -70,28 +104,18 @@ public partial class MainWindow
 
     private Button TileButton(UIElement icon, string name, string tip, Action click)
     {
-        // 名字下面垫一层偏移 1px 的深色，浅色壁纸上也看得清，比阴影特效省得多
-        TextBlock Label(Brush color)
-        {
-            var t = Ui.Text(name, 12, color);
-            t.MaxWidth = IconSize + 24;
-            t.HorizontalAlignment = HorizontalAlignment.Center;
-            return t;
-        }
-        var shade = Label(ShadeBrush).Margin(0, 1.2);
-        var label = new Grid { Margin = new Thickness(0, 6, 0, 0), Children = { shade, Label(Palette.Text) } };
-        var b = Ui.Button("TileButton", new StackPanel { Children = { icon, label } }, click);
+        var b = Ui.Button("TileButton", new StackPanel { Children = { icon, Label(name) } }, click);
         b.ToolTip = tip;
         ToolTipService.SetInitialShowDelay(b, 700);
         System.Windows.Automation.AutomationProperties.SetName(b, name);
         return b;
     }
 
-    private static readonly Brush ShadeBrush = Palette.Brush("#A607121D");
+    private static readonly Brush ShadeBrush = Palette.Brush("#A6000000");
 
     private FrameworkElement IconFor(Item item, double size)
     {
-        var box = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.24), HorizontalAlignment = HorizontalAlignment.Center };
+        var box = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.25), HorizontalAlignment = HorizontalAlignment.Center };
         var cached = _icons.GetOrQueue(item);
         if (cached is { } c)
         {

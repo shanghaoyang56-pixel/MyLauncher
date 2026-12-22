@@ -246,7 +246,7 @@ public partial class MainWindow
         var key = Secrets.Load(_hub.ConfigFile.DataDirectory, provider.SecretRef);
         if (key is null && !provider.BaseUrl.StartsWith("http://", StringComparison.Ordinal))
         {
-            ShowToast("还没有填 API 密钥。可以去设置里填，也可以用网页 AI 起草", true, ("去设置", OpenSettingsSheet));
+            ShowToast("还没有填 API 密钥。可以去设置里填，也可以用网页 AI 起草", true, ("去设置", () => OpenSettingsSheet(3)));
             return;
         }
         _drafting = true;
@@ -440,7 +440,7 @@ public partial class MainWindow
                     { Id = "changes:" + t.Id, Name = "文件改动", Type = ItemTypes.Script, Target = "git status --short && git diff", WorkDir = t.Folder }))).Dock(Dock.Left));
         }
         bottom.Children.Add(buttons);
-        OpenSheet($"{WhoName(s.By)}：{s.Text}", Math.Min(600, ActualWidth - 90), result.Margin(20, 0, 20), bottom);
+        OpenSheet($"{WhoName(s.By)}：{s.Text}", Math.Min(600, ActualWidth - 90), result.Margin(20, 0, 20), bottom, fill: true);
         FocusLater(result);
     }
 }

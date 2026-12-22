@@ -44,16 +44,16 @@ public static class Wallpapers
     }
 
     /// <summary>导入一张图片，返回写进配置的相对路径。旧的导入图片会删掉。</summary>
-    public static string Import(string dataDirectory, string source)
+    public static string Import(string dataDirectory, string source, string prefix = "background", int size = MaxStored)
     {
-        var image = Load(source, MaxStored, MaxStored * 10 / 16) ?? throw new IOException("这个文件不是能识别的图片");
+        var image = Load(source, size, size * 10 / 16) ?? throw new IOException("这个文件不是能识别的图片");
         var dir = Path.Combine(dataDirectory, "wallpapers");
         Directory.CreateDirectory(dir);
-        var name = $"background-{DateTime.Now:yyyyMMddHHmmss}.jpg";
+        var name = $"{prefix}-{DateTime.Now:yyyyMMddHHmmss}.jpg";
         var jpg = new JpegBitmapEncoder { QualityLevel = 90 };
         jpg.Frames.Add(BitmapFrame.Create(image));
         using (var fs = File.Create(Path.Combine(dir, name))) jpg.Save(fs);
-        foreach (var old in Directory.EnumerateFiles(dir, "background-*.jpg"))
+        foreach (var old in Directory.EnumerateFiles(dir, prefix + "-*.jpg"))
             if (Path.GetFileName(old) != name)
                 try { File.Delete(old); } catch (IOException) { }
         return "wallpapers/" + name;

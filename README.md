@@ -5,9 +5,16 @@
 纯原生 WPF 程序，不含浏览器内核，平时只在托盘里待着。
 
 ![首页](docs/screenshot.png)
-![任务](docs/tasks.png)
+![设置](docs/settings.png)
+
+截图里的壁纸和条目都是示例。
 
 ## 功能
+
+**桌面式首页**
+- 图标和小组件排在同一个网格里：纪念日占 4×2 格，可以换卡片图片，带表盘；待办占 3×2 格；空位自动用图标填满
+- 分区栏平时藏着，鼠标移到窗口左边就出现，也可以在设置里一直显示
+- 左下角齿轮打开设置，可以关掉不想要的小组件
 
 **打开东西**
 - Alt+Q（可改）呼出和收起，Esc 或点到别处也会收起
@@ -164,6 +171,8 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
     "hideOnBlur": true,
     "wallpaper": "",          // 图片路径，空则用内置远山
     "scene": "auto",          // auto / dawn / day / dusk / night
+    "sidebar": "auto",        // 分区栏：auto 靠近左边才显示 / always 一直显示
+    "showAnniversary": true, "showTodo": true,
     "wallpaperDim": 0.25,     // 0 到 0.8
     "searchEngine": "bing",   // bing / baidu / google
     "hotkeys": { "togglePanel": "Alt+Q" },
@@ -186,7 +195,7 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 | 任务和计划 | `tasks.json` |
 | 加密后的 API 密钥 | `secrets\` |
 | 纪念日 | `widgets.json` |
-| 背景图 | `wallpapers\` |
+| 背景图、纪念日卡片图 | `wallpapers\` |
 | 图标缓存 | `cache\icons\` |
 
 从网页版升级：旧待办会自动搬进 `tasks.json`。`%APPDATA%\MyLauncher\web\` 和 `%LOCALAPPDATA%\MyLauncher\WebView2\` 不再使用，可以删掉。
