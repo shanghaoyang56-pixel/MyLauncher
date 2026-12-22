@@ -40,7 +40,9 @@ public partial class MainWindow : Window
         _clock.Tick += (_, _) => Tick();
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
         Deactivated += (_, _) => { if (_modalDepth == 0 && _hub.Config.Settings.HideOnBlur && IsVisible) _app.HidePanel(); };
-        Scrim.MouseLeftButtonDown += (_, _) => CloseSheet();
+        Scrim.MouseLeftButtonDown += (_, e) => { e.Handled = true; CloseSheet(); };
+        Results.MouseLeftButtonDown += (_, e) => e.Handled = true;
+        GridScroll.ScrollChanged += (_, _) => FadeBottom();
         // 鼠标靠近左边时显示分区栏
         PreviewMouseMove += (_, e) => ShowRail(e.GetPosition(this).X < (RailHost.IsVisible ? 64 : 48));
         MouseLeave += (_, _) => ShowRail(false);
@@ -86,11 +88,52 @@ public partial class MainWindow : Window
         try { if (NativeMethods.GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 && dpi > 0) scale = dpi / 96.0; }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
 
+        // 拖动过就放到同样的相对位置，否则正中略偏上
+        double px = Math.Clamp(s.WindowX ?? 0.5, 0, 1), py = Math.Clamp(s.WindowY ?? 0.42, 0, 1);
         var area = info.rcWork;
         int areaW = area.Right - area.Left, areaH = area.Bottom - area.Top;
         var w = (int)Math.Min(s.WindowWidth * scale, areaW - 32);
         var h = (int)Math.Min(s.WindowHeight * scale, areaH - 32);
-        NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, area.Left + (areaW - w) / 2, area.Top + (int)((areaH - h) * 0.42), w, h, 0);
+        NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, area.Left + (int)((areaW - w) * px), area.Top + (int)((areaH - h) * py), w, h, 0);
+    }
+
+    /// <summary>按住空白处拖动窗口，双击空白处回到正中。按钮、输入框会先处理掉鼠标，不会走到这里。</summary>
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        if (e.Handled || e.ButtonState != MouseButtonState.Pressed) return;
+        e.Handled = true;
+        if (e.ClickCount == 2)
+        {
+            SaveSettings(x => x.WindowX = x.WindowY = null);
+            ApplyGeometry();
+            return;
+        }
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (!NativeMethods.GetWindowRect(hwnd, out var before)) return;
+        DragMove(); // 松开鼠标才返回
+        if (!NativeMethods.GetWindowRect(hwnd, out var r) || r.Left == before.Left && r.Top == before.Top) return;
+
+        var middle = new NativeMethods.POINT { X = (r.Left + r.Right) / 2, Y = (r.Top + r.Bottom) / 2 };
+        var info = new NativeMethods.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.MONITORINFO>() };
+        if (!NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromPoint(middle, NativeMethods.MONITOR_DEFAULTTONEAREST), ref info)) return;
+        var a = info.rcWork;
+        static double Ratio(int at, int from, int free) => free <= 0 ? 0.5 : Math.Round(Math.Clamp((double)(at - from) / free, 0, 1), 4);
+        SaveSettings(x =>
+        {
+            x.WindowX = Ratio(r.Left, a.Left, a.Right - a.Left - (r.Right - r.Left));
+            x.WindowY = Ratio(r.Top, a.Top, a.Bottom - a.Top - (r.Bottom - r.Top));
+        });
+    }
+
+    /// <summary>下面还有图标没显示完时，底部才淡出。按窗口高度算，和内容多少无关。</summary>
+    private void FadeBottom()
+    {
+        var more = GridScroll.ScrollableHeight - GridScroll.VerticalOffset > 12;
+        double h = GridScroll.ActualHeight;
+        if (!more || h < 60) { GridScroll.OpacityMask = null; return; }
+        if (GridScroll.OpacityMask is LinearGradientBrush b && b.EndPoint.Y == h) return;
+        GridScroll.OpacityMask = new LinearGradientBrush(Colors.Black, Colors.Transparent, new Point(0, h - 56), new Point(0, h)) { MappingMode = BrushMappingMode.Absolute };
     }
 
     private double PixelScale => PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? VisualTreeHelper.GetDpi(this).DpiScaleX;

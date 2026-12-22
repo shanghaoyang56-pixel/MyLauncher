@@ -6,7 +6,7 @@ public partial class MainWindow
     private string _taskView = "today";
     private string? _taskProject;
     private StackPanel? _taskList;
-    private readonly Frost _todayCard = new() { BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(8, 6, 8, 8) };
+    private readonly Frost _todayCard = new() { BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(20), Padding = new Thickness(9, 8, 9, 9) };
     private StackPanel? _todayList;
     private TextBlock? _todayCount;
 
@@ -27,11 +27,11 @@ public partial class MainWindow
         if (_todayList is null)
         {
             _todayCount = Ui.Text("", 12, Palette.TextDim);
-            var head = Ui.Button("RowButton", new DockPanel { Children = { _todayCount.Dock(Dock.Right), Ui.Text("待办", 13, bold: true) } }, GoToTasks, "打开任务页");
-            head.Padding = new Thickness(8, 4, 8, 4);
+            var head = Ui.Button("RowButton", new DockPanel { Children = { _todayCount.Dock(Dock.Right), Ui.Text("待办", 14, Palette.Priority[2], bold: true) } }, GoToTasks, "打开任务页");
+            head.Padding = new Thickness(7, 2, 7, 2);
             _todayList = new StackPanel();
             var input = QuickInput("记一条，回车保存");
-            input.Height = 28;
+            input.Height = 30;
             _todayCard.Child = new DockPanel
             {
                 Children = { head.Dock(Dock.Top), input.Margin(2, 4, 2).Dock(Dock.Bottom), new ScrollViewer { Content = _todayList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } },
@@ -43,7 +43,11 @@ public partial class MainWindow
         _todayCount.Foreground = mine > 0 ? Palette.Priority[2] : Palette.TextDim;
         _todayList.Children.Clear();
         foreach (var t in tasks.Take(50)) _todayList.Children.Add(TaskRow(t, compact: true));
-        if (tasks.Count == 0) _todayList.Children.Add(Ui.Text("今天没有待办", 12, Palette.TextDim).Margin(8, 8, 0, 6));
+        if (tasks.Count == 0) {
+            var none = Ui.Text("今天都做完了", 12.5, Palette.TextDim).Margin(0, 6);
+            none.HorizontalAlignment = HorizontalAlignment.Center;
+            _todayList.Children.Add(new StackPanel { Margin = new Thickness(0, 6, 0, 0), Children = { Icons.Draw("M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0z M8.3 12.3l2.6 2.6 5-5.2", 26, Palette.TextDim, 1.4), none } });
+        }
     }
 
     private TextBox QuickInput(string hint)

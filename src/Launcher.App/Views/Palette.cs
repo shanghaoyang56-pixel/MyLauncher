@@ -4,30 +4,34 @@ namespace Launcher.App.Views;
 public static class Palette
 {
     public static readonly Brush Glass = Brush("#80181A1E");        // 壁纸上的面板：偏深，白字在任何图片上都看得清
-    public static readonly Brush Tint = Brush("#6B15171B");         // 毛玻璃上盖的深色
+    public static readonly Brush Tint = Brush("#66202024");         // 毛玻璃上盖的深色
     public static readonly Brush GlassEdge = Brush("#26FFFFFF");        // 夜晚背景很暗，靠这道边把面板分出来
     public static readonly Brush GlassHover = Brush("#24FFFFFF");
     public static readonly Brush GlassInput = Brush("#1FFFFFFF");
     public static readonly Brush Text = Brush("#FFFFFF");
     public static readonly Brush TextDim = Brush("#C7FFFFFF");
     public static readonly Brush Active = Brush("#F0FFFFFF");
-    public static readonly Brush Ink = Brush("#1D1F23");
-    public static readonly Brush InkDim = Brush("#99242830");
-    public static readonly Brush Line = Brush("#1F242830");
+    public static readonly Brush Ink = Brush("#1D1D1F");
+    public static readonly Brush InkDim = Brush("#6E6E73");
+    public static readonly Brush Line = Brush("#1F3C3C43");
     public static readonly Brush Paper = Brush("#FFFFFF");
-    public static readonly Brush Nav = Brush("#F5F6F8");
-    public static readonly Brush PaperHover = Brush("#0D242830");
-    public static readonly Brush Search = Brush("#E6FFFFFF");
-    public static readonly Brush Accent = Brush("#2E7CF6");
-    public static readonly Brush AccentHover = Brush("#4A8FFA");
-    public static readonly Brush AccentSoft = Brush("#1A2E7CF6");
-    public static readonly Brush Danger = Brush("#C13B34");
-    public static readonly Brush Late = Brush("#FFB4A0");           // 深色底上的逾期
-    public static readonly Brush[] Priority = [Brush("#BFFFFFFF"), Brush("#9CCBEA"), Brush("#FFD08A"), Brush("#FF9A86")];
-    public static readonly Brush[] PriorityOnPaper = [Brush("#6617293A"), Brush("#3C82B0"), Brush("#B87A1E"), Brush("#C13B34")];
+    public static readonly Brush Nav = Brush("#ECECF1");
+    public static readonly Brush PaperHover = Brush("#0F3C3C43");
+    public static readonly Brush SearchTint = Brush("#59303034");
+    public static readonly Brush PopupTint = Brush("#D9242428");    // 浮在图标上面，要更不透明
+    public static readonly Brush Group = Brush("#F5F5F7");          // 设置窗口的底，白色分组浮在上面
+    public static readonly Brush Fill = Brush("#14787880");         // 输入框、灰色按钮
+    public static readonly Brush FillHover = Brush("#24787880");
+    public static readonly Brush Accent = Brush("#007AFF");
+    public static readonly Brush AccentHover = Brush("#2B90FF");
+    public static readonly Brush AccentSoft = Brush("#1A007AFF");
+    public static readonly Brush Danger = Brush("#FF3B30");
+    public static readonly Brush Late = Brush("#FF9F94");           // 深色底上的逾期
+    public static readonly Brush[] Priority = [Brush("#BFFFFFFF"), Brush("#64B5FF"), Brush("#FFB340"), Brush("#FF6961")];
+    public static readonly Brush[] PriorityOnPaper = [Brush("#8E8E93"), Brush("#007AFF"), Brush("#FF9500"), Brush("#FF3B30")];
 
-    public static readonly FontFamily Ui = new("Microsoft YaHei UI, Segoe UI");
-    public static readonly FontFamily Digits = new("Bahnschrift, Segoe UI, Microsoft YaHei UI");
+    public static readonly FontFamily Ui = new("Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI");
+    public static readonly FontFamily Digits = new("Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI");
     public static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Microsoft YaHei UI");
 
     public static SolidColorBrush Brush(string hex)
@@ -63,6 +67,7 @@ public static class Icons
 {
     private const string Plugin = "M4 6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z M13 6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z M4 15a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z M13 15a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z";
     public const string Chevron = "M7 10l5 5 5-5";
+    public const string Calendar = "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2z M4 10h16 M8 3v4 M16 3v4";
     public const string Plus = "M12 5v14 M5 12h14";
     public const string Check = "M5 12.5l4.5 4.5 9.5-9.5";
     public const string Close = "M6 6l12 12 M18 6l-12 12";
