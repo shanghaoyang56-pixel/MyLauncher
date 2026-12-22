@@ -1,0 +1,21 @@
+<Window x:Class="Launcher.App.Views.Workbench"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="MyLauncher"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        Background="#11131A"
+        Left="-20000" Top="-20000" Width="1280" Height="800"
+        Deactivated="Window_Deactivated">
+    <!-- 整个工作台是一个网页（wwwroot/index.html），WPF 只负责窗口、热键和启动程序 -->
+    <Grid>
+        <wv2:WebView2 x:Name="Web" />
+        <TextBlock x:Name="ErrorText" Visibility="Collapsed" Foreground="#FFB4A9" FontSize="16"
+                   FontFamily="Microsoft YaHei UI" TextWrapping="Wrap" Margin="60"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+    </Grid>
+</Window>

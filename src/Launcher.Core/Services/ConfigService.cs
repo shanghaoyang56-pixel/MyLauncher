@@ -23,6 +23,7 @@ public sealed class ConfigService
         AllowTrailingCommas = true,
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // 中文不转成 \uXXXX
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
 
     public string DataDirectory { get; }
@@ -58,7 +59,25 @@ public sealed class ConfigService
         }
 
         var result = Parse(json);
+
+        // 第一版生成的配置（version 1）图标是 48px，工作台界面按 64px 设计，升级一次
+        if (Migrate(result.Config))
+        {
+            try { Save(result.Config); } catch (IOException) { /* 写不进去就下次再升级 */ }
+        }
         return result with { CreatedDefault = created };
+    }
+
+    public const int CurrentVersion = 2;
+
+    /// <summary>旧版本配置升级到当前版本，返回是否有改动。</summary>
+    public static bool Migrate(LauncherConfig config)
+    {
+        if (config.Version >= CurrentVersion) return false;
+        if (config.Version < 2 && config.Settings.IconSize == 48)
+            config.Settings.IconSize = 64;
+        config.Version = CurrentVersion;
+        return true;
     }
 
     /// <summary>解析并校验一段 config.json 文本。</summary>
@@ -97,6 +116,12 @@ public sealed class ConfigService
         {
             warnings.Add($"columns = {config.Settings.Columns} 不合理，按 8 处理。");
             config.Settings.Columns = 8;
+        }
+        config.Settings.WallpaperDim = Math.Clamp(config.Settings.WallpaperDim, 0, 0.8);
+        if (!SearchUrlBuilder.IsKnownEngine(config.Settings.SearchEngine))
+        {
+            warnings.Add($"searchEngine = {config.Settings.SearchEngine} 不认识，按 bing 处理。");
+            config.Settings.SearchEngine = "bing";
         }
         if (config.Settings.IconSize is < 16 or > 256)
         {
@@ -149,6 +174,16 @@ public sealed class ConfigService
         return warnings;
     }
 
+    /// <summary>
+    /// 把配置写回 config.json（先写临时文件再替换）。
+    /// 不认识的字段在读取时放进了 Extra，这里会原样写回去。
+    /// </summary>
+    public void Save(LauncherConfig config)
+    {
+        var json = JsonSerializer.Serialize(config, JsonOptions);
+        WriteAtomic(ConfigPath, json);
+    }
+
     /// <summary>某个分区要显示的条目：先是钉住的（按钉住顺序），再是 group 等于它的条目（按配置顺序）。</summary>
     public static IReadOnlyList<Item> ItemsForGroup(LauncherConfig config, string groupId)
     {
@@ -178,6 +213,15 @@ public sealed class ConfigService
         Directory.CreateDirectory(dir);
         var temp = Path.Combine(dir, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
         File.WriteAllText(temp, content, new System.Text.UTF8Encoding(false));
+        File.Move(temp, path, overwrite: true);
+    }
+
+    public static void WriteAtomicBytes(string path, byte[] content)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        Directory.CreateDirectory(dir);
+        var temp = Path.Combine(dir, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        File.WriteAllBytes(temp, content);
         File.Move(temp, path, overwrite: true);
     }
 

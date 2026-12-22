@@ -1,102 +1,112 @@
 # MyLauncher
 
-自用的 Windows 启动器。按 **Alt+Q** 呼出一个分区面板，点图标打开常用软件、文件夹、文件和网站。
+自用的 Windows 个人工作台。按 **Alt+Q** 在当前屏幕上铺开一个类似 WeTab 新标签页的工作台：整屏壁纸、居中搜索框、时钟 / 纪念日 / 待办小组件，以及带真实图标的快捷方式网格，点一下打开网站或本机程序。
 
-这是设计文档里的**第一步「骨架能用」**：托盘常驻、单实例、Alt+Q 呼出和收起、从 `config.json` 读取六个分区、点击启动 app / folder / file / url 四类条目。AI 专区的网页条目（`ai-web`）第一版先在默认浏览器里打开。
+界面是网页（HTML/CSS/JS，在 `src/Launcher.App/wwwroot/`），由 WPF + WebView2 做外壳；全局热键、托盘、启动程序、读写配置都在 C# 这边。
+
+## 功能
+
+- **呼出和收起**：Alt+Q（可改）呼出，再按一次、Esc、或切到别的窗口就收起；常驻托盘，只开一个实例
+- **壁纸**：设置里点“更换壁纸”选一张图；没选时是内置的彩色渐变；可以调暗度，让图标文字更清楚
+- **搜索框**：打字先匹配自己的快捷方式（名称、id、网址），方向键选择、回车打开；没有匹配时回车用必应 / 百度 / Google 搜索；输入 `github.com` 这类网址会直接打开
+- **小组件**（在首页常用分区）：
+  - 时钟：数字时间、日期星期、表盘
+  - 纪念日：点卡片改标题和日期，显示已经过了多少天（未来的日子显示还有多少天）
+  - 待办：回车添加，点方框完成，悬停点 × 删除
+- **快捷方式**：
+  - 网站自动下载图标（优先高清的 apple-touch-icon，最后用 /favicon.ico）
+  - 本机程序取 exe 里 256px 的图标，快捷方式 .lnk 取它指定的图标
+  - 拿不到图标时显示带颜色的首字
+  - 点最后的“+”添加，也可以把 exe、快捷方式、文件夹直接拖进窗口，或从浏览器拖网址进来
+  - 右键：打开、以管理员身份运行、打开所在位置、删除（点两次确认）
+- **分区**：左侧竖排分区栏，Ctrl+1 到 Ctrl+9 切换
+- **配置**：一切都在 `%APPDATA%\MyLauncher\config.json`，界面上的添加 / 删除 / 设置会写回这个文件，手动改完保存也会自动生效
 
 ## 环境要求
 
 - Windows 10 或 Windows 11
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)（只运行不编译的话装 .NET 10 Desktop Runtime 就够）
-
-确认 SDK 装好了：
-
-```powershell
-dotnet --list-sdks
-```
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)（只运行发布好的程序时装 .NET 10 Desktop Runtime 就够）
+- Microsoft Edge WebView2 运行时：Windows 11 自带；Windows 10 如果启动后提示没有 WebView2，到微软官网下载 “Evergreen Bootstrapper” 安装
 
 ## 编译和运行
 
 在仓库根目录（有 `MyLauncher.sln` 的地方）打开 PowerShell：
 
 ```powershell
-# 编译
 dotnet build MyLauncher.sln -c Release
-
-# 直接运行
 dotnet run --project src/Launcher.App -c Release
 ```
 
-也可以用 Visual Studio 2022（17.14 及以上，带“.NET 桌面开发”工作负载）打开 `MyLauncher.sln`，把 `Launcher.App` 设为启动项目后按 F5。
+或者用 Visual Studio 2022（17.14 及以上，带“.NET 桌面开发”）打开 `MyLauncher.sln`，把 `Launcher.App` 设为启动项目后按 F5。Debug 版本在工作台里按 F12 可以打开网页开发者工具调样式。
 
-### 发布成一个文件夹，平时就用它
+第一次启动会在托盘弹提示，并在后台加载界面，大约一两秒后按 Alt+Q 就能呼出。
+
+### 发布成文件夹平时用
 
 ```powershell
 dotnet publish src/Launcher.App -c Release -r win-x64 --self-contained false -o publish
 ```
 
-`publish\MyLauncher.exe` 就是启动器，整个文件夹大约 300 KB（依赖本机装好的 .NET 10 运行时）。可以把它放到固定位置，再把 `MyLauncher.exe` 的快捷方式放进 `shell:startup`（Win+R 输入这个回车）就能开机自启；程序内的开机自启开关放在第二步。
-
-## 怎么用
-
-| 操作 | 方式 |
-| --- | --- |
-| 呼出或收起面板 | **Alt+Q**（在 config.json 里可改）；左键点托盘图标也能呼出 |
-| 切换分区 | 点左侧分区栏，或 Ctrl+1 到 Ctrl+6 |
-| 启动条目 | 点图标；键盘用 Tab / 方向键移动，回车或空格启动 |
-| 更多操作 | 右键图标：启动、以管理员身份运行、打开所在位置 |
-| 收起 | Esc、点面板外面，或切到别的窗口 |
-| 改配置 | 右键托盘图标 → 打开配置文件；保存后自动重新加载 |
-| 退出 | 右键托盘图标 → 退出 |
-
-再双击一次 `MyLauncher.exe` 不会开第二个，只会把面板呼出来。
+`publish\MyLauncher.exe` 就是程序。想开机自启，把它的快捷方式放进 `shell:startup`（Win+R 输入后回车）。
 
 ## 配置文件
 
-位置：`%APPDATA%\MyLauncher\config.json`。第一次运行会自动生成一份默认配置（六个分区、几个示例条目），之后按自己的习惯改就行。允许写 `//` 注释和末尾逗号。
-
-格式和设计文档一致，第一版用到的字段：
+位置：`%APPDATA%\MyLauncher\config.json`，第一次运行自动生成。允许写 `//` 注释和末尾逗号。界面上添加 / 删除条目前会把原文件备份成同目录的 `config.bak.json`。
 
 ```jsonc
 {
-  "version": 1,
+  "version": 2,
   "settings": {
-    "columns": 8,          // 每行几个图标
-    "iconSize": 48,        // 图标大小（像素）
-    "hideOnBlur": true,    // 切到别的窗口时自动收起
+    "columns": 8,            // 每行最多几个图标（首页另外留两列给小组件），屏幕窄时会自动减少
+    "iconSize": 64,          // 图标大小
+    "hideOnBlur": true,      // 切到别的窗口时自动收起
+    "wallpaper": "wallpapers/xxx.jpg",  // 也可以写本机绝对路径或 https 网址；空字符串用默认渐变
+    "wallpaperDim": 0.25,    // 壁纸上盖的暗色，0 到 0.8
+    "searchEngine": "bing",  // bing / baidu / google
     "hotkeys": { "togglePanel": "Alt+Q" }
   },
   "groups": [
-    { "id": "home", "name": "首页常用", "pinnedItems": ["vscode", "claude-web"] },
+    { "id": "home", "name": "首页常用", "pinnedItems": ["chatgpt-web", "vscode"] },
     { "id": "ai",   "name": "AI 专区" }
-    // ……
   ],
   "items": [
+    { "id": "chatgpt-web", "group": "ai", "name": "ChatGPT", "type": "ai-web", "target": "https://chatgpt.com" },
     { "id": "vscode", "group": "work", "name": "VS Code", "type": "app",
-      "target": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe", "args": "", "runAsAdmin": false },
+      "target": "D:\\Apps\\VS Code\\Code.exe", "args": "", "runAsAdmin": false },
     { "id": "downloads", "group": "tools", "name": "下载", "type": "folder", "target": "%USERPROFILE%\\Downloads" },
-    { "id": "bili", "group": "web", "name": "B站", "type": "url", "target": "https://www.bilibili.com" },
-    { "id": "claude-web", "group": "ai", "name": "Claude", "type": "ai-web", "target": "https://claude.ai" }
+    { "id": "nas", "group": "web", "name": "NAS", "type": "url", "target": "http://192.168.1.2:5000", "icon": "nas.png" }
   ]
 }
 ```
 
-| type | target | 第一版的启动方式 |
+| type | target | 打开方式 |
 | --- | --- | --- |
-| `app` | exe 或 .lnk 路径；也可以只写 `notepad.exe` 这种系统能找到的文件名 | 直接启动，可带 `args`，`runAsAdmin: true` 时以管理员运行 |
+| `app` | exe 或 .lnk 路径；也可以只写 `notepad.exe` 这种系统找得到的文件名 | 直接启动，可带 `args`，`runAsAdmin: true` 时以管理员运行 |
 | `folder` | 文件夹路径 | 资源管理器打开 |
 | `file` | 任意文件 | 用默认程序打开 |
 | `url` | http/https 网址 | 默认浏览器打开 |
-| `ai-web` | AI 网站网址 | 第一版先用默认浏览器打开（第四步换成 WebView2 小窗） |
-| `ai-prompt` | 提示词模板 | 第一版点了只会提示“第四步再做” |
+| `ai-web` | AI 网站网址 | 现在也是默认浏览器打开（以后换成独立小窗） |
+| `ai-prompt` | 提示词模板 | 还没做，点了会提示 |
 
-几点说明：
+说明：
 
-- 路径里可以用环境变量，比如 `%USERPROFILE%`、`%LOCALAPPDATA%`。JSON 里反斜杠要写两个：`C:\\Tools\\a.exe`。
-- 某个分区的 `pinnedItems` 会排在这个分区最前面，首页常用就是靠它把别的分区的条目钉过来。
-- `icon` 可以写图片的绝对路径，或者 `%APPDATA%\MyLauncher\icons\` 下的文件名；不写的话程序和文件夹用系统图标，网址类显示名字首字。
-- 配置写错时托盘会弹提示，面板底部显示第几行出错，启动器继续用上一份能用的配置。
-- `aiProviders`、`quickAsk`、`api`、`startWithWindows`、条目的 `hotkey` 这些字段第一版会读进来但还没有效果，原样保留。
+- 路径里可以用 `%USERPROFILE%`、`%LOCALAPPDATA%` 这类环境变量；JSON 里反斜杠要写两个。
+- 分区的 `pinnedItems` 排在这个分区最前面，首页常用就是靠它把各分区的常用条目钉过来。
+- `icon` 可以自定义图标：写 `%APPDATA%\MyLauncher\icons\` 下的文件名、本机绝对路径，或 https 图片网址。
+- 自动获取的图标缓存在 `%APPDATA%\MyLauncher\web\icons\`。某个网站的图标没拿到，3 天后会自动再试；想立刻重试就删掉这个目录。
+- 旧版本（version 1）的配置第一次打开时会自动升级：图标从 48px 调到 64px，其他内容不变。
+
+## 本地数据都在哪
+
+| 内容 | 位置 |
+| --- | --- |
+| 快捷方式、分区、设置 | `%APPDATA%\MyLauncher\config.json` |
+| 纪念日、待办 | `%APPDATA%\MyLauncher\widgets.json` |
+| 自己选的壁纸 | `%APPDATA%\MyLauncher\wallpapers\` |
+| 图标缓存 | `%APPDATA%\MyLauncher\web\icons\` |
+| WebView2 自己的数据 | `%LOCALAPPDATA%\MyLauncher\WebView2\` |
+
+网站图标是程序直接向对应网站请求的，不经过任何第三方服务。
 
 ## 项目结构
 
@@ -104,23 +114,27 @@ dotnet publish src/Launcher.App -c Release -r win-x64 --self-contained false -o 
 MyLauncher/
 ├─ MyLauncher.sln
 ├─ src/
-│  ├─ Launcher.Core/            # 不依赖 WPF：配置模型、读取校验、启动、热键解析
+│  ├─ Launcher.Core/                 # 不依赖 WPF，可单独测试
 │  │  ├─ Models/LauncherConfig.cs
 │  │  └─ Services/
-│  │     ├─ ConfigService.cs    # 读 config.json，第一次运行生成默认配置
-│  │     ├─ DefaultConfig.cs
-│  │     ├─ LaunchService.cs    # 按 type 启动
-│  │     └─ HotkeyParser.cs     # "Alt+Q" → 修饰键 + 键
-│  └─ Launcher.App/             # WPF 主程序
-│     ├─ App.xaml(.cs)          # 单实例、托盘、热键、配置热重载
-│     ├─ TrayIcon.cs
-│     ├─ Hotkeys/HotkeyManager.cs   # RegisterHotKey 封装
-│     ├─ Services/IconProvider.cs   # 系统图标提取和缓存
-│     ├─ ViewModels/MainViewModel.cs
-│     └─ Views/MainPanel.xaml(.cs)  # 分区面板
-├─ tests/Launcher.Core.Tests/   # Core 的单元测试（xUnit）
-└─ docs/design.md
+│  │     ├─ ConfigService.cs         # 读写 config.json、版本升级
+│  │     ├─ LaunchService.cs         # 按 type 启动
+│  │     ├─ ItemFactory.cs           # 添加条目时猜类型、取名、生成 id
+│  │     ├─ FaviconResolver.cs       # 从网页 HTML 里找图标地址
+│  │     ├─ SearchUrlBuilder.cs      # 搜索框回车拼搜索网址
+│  │     ├─ WidgetStore.cs           # widgets.json
+│  │     └─ HotkeyParser.cs
+│  └─ Launcher.App/                  # WPF 外壳
+│     ├─ App.xaml(.cs)               # 单实例、托盘、热键、配置热重载
+│     ├─ Views/Workbench.xaml(.cs)   # 全屏窗口 + WebView2
+│     ├─ Views/WorkbenchBridge.cs    # 网页和程序之间的消息
+│     ├─ Services/IconService.cs     # 程序图标提取、网站图标下载、缓存
+│     ├─ Hotkeys/HotkeyManager.cs
+│     └─ wwwroot/                    # 工作台界面：index.html、app.css、app.js
+└─ tests/Launcher.Core.Tests/        # 单元测试（xUnit）
 ```
+
+改界面只需要动 `wwwroot` 里的三个文件。直接用浏览器打开 `index.html` 会显示几条假数据，方便调样式。
 
 跑测试：
 
@@ -128,14 +142,11 @@ MyLauncher/
 dotnet test MyLauncher.sln
 ```
 
-## 第一版没做的（按设计文档的后续步骤）
+## 还没做的
 
-- **第二步 顺手好看**：WPF-UI 的 Mica 外观和深浅色跟随系统、打字即搜（含拼音）、拖拽添加、右键改名换图标、拖动排序并写回配置、首页按使用次数排序、程序内开机自启开关、网站图标。
-- **第三步 本机接口**：127.0.0.1 上的 /api 和 /mcp。
-- **第四步 AI 专区**：WebView2 小窗、Alt+W 快速提问框、DPAPI 保存 API key。
-
-## 已知限制
-
-- 托盘图标是程序里画的一个蓝色 “L”，第二步换正式图标。
-- 面板颜色目前固定为深色。
-- 如果 Alt+Q 已被别的程序占用，托盘会提示注册失败，可以改 `settings.hotkeys.togglePanel`，或先点托盘图标呼出。
+- 打字搜索支持拼音和首字母
+- 拖动调整图标顺序、右键改名和换图标
+- 首页按使用次数自动排序
+- 程序内的开机自启开关
+- 本机 HTTP / MCP 接口（让 Claude Code 能启动条目）
+- AI 网站独立小窗、Alt+W 快速提问框

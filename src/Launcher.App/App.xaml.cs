@@ -6,7 +6,6 @@ using System.Windows;
 using System.Windows.Threading;
 using Launcher.App.Hotkeys;
 using Launcher.App.Services;
-using Launcher.App.ViewModels;
 using Launcher.App.Views;
 using Launcher.Core.Services;
 
@@ -25,8 +24,9 @@ public partial class App : Application
     private RegisteredWaitHandle? _showWait;
 
     private ConfigService _configService = null!;
-    private MainViewModel _vm = null!;
-    private MainPanel _panel = null!;
+    private IconService _icons = null!;
+    private WorkbenchBridge _bridge = null!;
+    private Workbench _panel = null!;
     private TrayIcon _tray = null!;
     private HotkeyManager _hotkeys = null!;
     private FileSystemWatcher? _watcher;
@@ -64,9 +64,11 @@ public partial class App : Application
         };
 
         _configService = new ConfigService();
-        var icons = new IconProvider(_configService.DataDirectory);
-        _vm = new MainViewModel(icons);
-        _panel = new MainPanel(_vm, new LaunchService());
+        Directory.CreateDirectory(_configService.DataDirectory);
+        _icons = new IconService(_configService.DataDirectory);
+        _bridge = new WorkbenchBridge(_configService, new LaunchService(), _icons, new WidgetStore(_configService.DataDirectory));
+        _bridge.OpenConfigRequested += OpenConfigFile;
+        _panel = new Workbench(_bridge);
 
         _tray = new TrayIcon();
         _tray.ShowPanelRequested += () => _panel.ShowPanel();
@@ -80,6 +82,7 @@ public partial class App : Application
 
         ReloadConfig(showSuccess: false, isStartup: true);
         WatchConfigFile();
+        _ = _panel.PreloadAsync(_configService.DataDirectory);
     }
 
     /// <summary>读取 config.json 并刷新界面和热键。JSON 写错时保留上一次能用的配置。</summary>
@@ -97,14 +100,13 @@ public partial class App : Application
             {
                 // 启动时就读不了：先用默认配置跑起来，面板底部提示错误
                 var fallback = ConfigService.Parse(DefaultConfig.Json);
-                _vm.Apply(fallback.Config, []);
+                _bridge.ApplyConfig(fallback.Config, [ex.Message + "（现在显示的是默认配置，改好保存后会自动重新加载）"]);
                 RegisterToggleHotkey(fallback.Config.Settings.Hotkeys.TogglePanel, notify: true);
             }
-            _vm.ShowStatus(ex.Message + "（改好保存后会自动重新加载）", isError: true);
             return;
         }
 
-        _vm.Apply(result.Config, result.Warnings);
+        _bridge.ApplyConfig(result.Config, result.Warnings);
         RegisterToggleHotkey(result.Config.Settings.Hotkeys.TogglePanel, notify: isStartup || showSuccess);
 
         if (result.CreatedDefault)
@@ -189,6 +191,7 @@ public partial class App : Application
     {
         _watcher?.Dispose();
         _hotkeys?.Dispose();
+        _icons?.Dispose();
         _tray?.Dispose();
         _panel?.CloseForExit();
         _showWait?.Unregister(null);

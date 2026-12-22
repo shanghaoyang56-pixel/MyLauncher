@@ -90,7 +90,7 @@ public class ConfigServiceTests
 
         var ids = ConfigService.ItemsForGroup(config, "home").Select(i => i.Id).ToList();
 
-        Assert.Equal(["vscode", "claude-web", "downloads", "own"], ids);
+        Assert.Equal(["chatgpt-web", "claude-web", "deepseek-web", "kimi-web", "github", "bili", "vscode", "downloads", "own"], ids);
     }
 
     [Fact]

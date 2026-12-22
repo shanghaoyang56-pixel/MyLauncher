@@ -50,3 +50,32 @@ internal static partial class NativeMethods
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes, ref SHFILEINFO psfi, uint cbFileInfo, uint uFlags);
 }
+
+internal static class ShellImageList
+{
+    public const int SHIL_EXTRALARGE = 0x2; // 48x48
+    public const int SHIL_JUMBO = 0x4;      // 256x256
+    public const uint SHGFI_SYSICONINDEX = 0x000004000;
+    public const int ILD_TRANSPARENT = 0x00000001;
+
+    public static readonly Guid IID_IImageList = new("46EB5926-582E-4017-9FDF-E8998DAA0950");
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll", EntryPoint = "#727")]
+    public static extern int SHGetImageList(int iImageList, ref Guid riid, out IImageList ppv);
+
+    [System.Runtime.InteropServices.ComImport]
+    [System.Runtime.InteropServices.Guid("46EB5926-582E-4017-9FDF-E8998DAA0950")]
+    [System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IImageList
+    {
+        // 只用到 GetIcon，前面的方法占位保证虚表顺序正确
+        [System.Runtime.InteropServices.PreserveSig] int Add(IntPtr hbmImage, IntPtr hbmMask, ref int pi);
+        [System.Runtime.InteropServices.PreserveSig] int ReplaceIcon(int i, IntPtr hicon, ref int pi);
+        [System.Runtime.InteropServices.PreserveSig] int SetOverlayImage(int iImage, int iOverlay);
+        [System.Runtime.InteropServices.PreserveSig] int Replace(int i, IntPtr hbmImage, IntPtr hbmMask);
+        [System.Runtime.InteropServices.PreserveSig] int AddMasked(IntPtr hbmImage, int crMask, ref int pi);
+        [System.Runtime.InteropServices.PreserveSig] int Draw(IntPtr pimldp);
+        [System.Runtime.InteropServices.PreserveSig] int Remove(int i);
+        [System.Runtime.InteropServices.PreserveSig] int GetIcon(int i, int flags, ref IntPtr picon);
+    }
+}

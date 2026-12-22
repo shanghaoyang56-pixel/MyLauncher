@@ -27,6 +27,15 @@ public sealed class LauncherSettings
     public int IconSize { get; set; } = 48;
     public bool HideOnBlur { get; set; } = true;
     public bool StartWithWindows { get; set; } = true;
+
+    /// <summary>壁纸：%APPDATA%\MyLauncher 下的相对路径（如 wallpapers/a.jpg）、本机绝对路径或 https 网址；空则用内置渐变。</summary>
+    public string? Wallpaper { get; set; }
+
+    /// <summary>壁纸上盖一层暗色，0 到 0.8，越大越暗，图标文字越清楚。</summary>
+    public double WallpaperDim { get; set; } = 0.25;
+
+    /// <summary>搜索框回车时用的搜索引擎：bing / baidu / google。</summary>
+    public string SearchEngine { get; set; } = "bing";
     public HotkeySettings Hotkeys { get; set; } = new();
     public ApiSettings Api { get; set; } = new();
 

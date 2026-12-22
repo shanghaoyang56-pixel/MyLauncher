@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <title>MyLauncher</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div id="bg"></div>
+  <div id="dim"></div>
+
+  <div id="app">
+    <!-- 左侧分区栏 -->
+    <nav id="sidebar">
+      <div id="groups"></div>
+      <button id="settingsBtn" class="side-btn" title="设置">
+        <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+      </button>
+    </nav>
+
+    <main id="main">
+      <!-- 搜索框 -->
+      <div id="searchWrap">
+        <div id="search">
+          <button id="engineBtn" title="切换搜索引擎"></button>
+          <input id="searchInput" type="text" autocomplete="off" spellcheck="false" placeholder="搜索快捷方式，回车用必应搜索" />
+          <kbd id="hotkeyHint"></kbd>
+        </div>
+        <div id="engineMenu" class="menu hidden"></div>
+        <div id="results" class="hidden"></div>
+      </div>
+
+      <!-- 小组件和快捷方式共用一张网格 -->
+      <section id="gridWrap">
+        <div id="grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 右键菜单 -->
+  <div id="contextMenu" class="menu hidden"></div>
+
+  <!-- 添加快捷方式 -->
+  <div id="addDialog" class="modal hidden">
+    <div class="card">
+      <h2>添加快捷方式</h2>
+      <label>网址或程序路径
+        <div class="row">
+          <input id="addTarget" type="text" placeholder="https://… 或 D:\Apps\xxx.exe" />
+          <button id="addBrowse" class="btn">浏览…</button>
+        </div>
+      </label>
+      <label>名称（可不填，自动取）
+        <input id="addName" type="text" placeholder="例如 VS Code" />
+      </label>
+      <label>放到分区
+        <select id="addGroup"></select>
+      </label>
+      <p class="hint">也可以把程序拖到这个窗口里。网站图标和程序图标会自动获取。</p>
+      <div class="actions">
+        <button id="addCancel" class="btn">取消</button>
+        <button id="addOk" class="btn primary">添加</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置 -->
+  <aside id="settings" class="hidden">
+    <h2>设置</h2>
+    <div class="set-row">
+      <span>壁纸</span>
+      <div class="row">
+        <button id="pickWallpaper" class="btn">更换壁纸</button>
+        <button id="clearWallpaper" class="btn">恢复默认</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <span>壁纸暗度</span>
+      <input id="dimRange" type="range" min="0" max="0.8" step="0.05" />
+    </div>
+    <div class="set-row">
+      <span>搜索引擎</span>
+      <select id="engineSelect">
+        <option value="bing">必应</option>
+        <option value="baidu">百度</option>
+        <option value="google">Google</option>
+      </select>
+    </div>
+    <div class="set-row">
+      <span>更多设置</span>
+      <button id="openConfig" class="btn">打开 config.json</button>
+    </div>
+    <p class="hint" id="settingsHint"></p>
+  </aside>
+
+  <div id="toast" class="hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
