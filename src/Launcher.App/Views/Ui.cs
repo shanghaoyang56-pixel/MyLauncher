@@ -39,6 +39,49 @@ internal static class Ui
         return panel;
     }
 
+    /// <summary>分段选择：几个互斥的选项排成一条。</summary>
+    public static Border Segments<T>(IEnumerable<(T Value, string Text)> options, T selected, Action<T> pick, double bottom = 0)
+    {
+        var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        foreach (var (value, text) in options)
+        {
+            var r = new RadioButton { Style = Style("Segment"), Content = text, IsChecked = EqualityComparer<T>.Default.Equals(value, selected) };
+            r.Checked += (_, _) => pick(value);
+            row.Children.Add(r);
+        }
+        return new Border { Background = Palette.Fill, CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = row, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, bottom) };
+    }
+
+    /// <summary>设置里的一组：白色圆角底，每行之间一条细线。</summary>
+    public static StackPanel Group(string? title, string? note, params UIElement[] rows)
+    {
+        var list = new StackPanel();
+        for (var i = 0; i < rows.Length; i++)
+        {
+            if (i > 0) list.Children.Add(new Border { Height = 1, Background = Palette.Line, Margin = new Thickness(14, 0, 0, 0) });
+            list.Children.Add(new Border { MinHeight = 44, Padding = new Thickness(14, 6, 14, 6), Child = rows[i] });
+        }
+        var all = new StackPanel { Margin = new Thickness(0, 0, 0, 18) };
+        if (title is not null) all.Children.Add(Text(title, 12, Palette.InkDim).Margin(14, 0, 14, 6));
+        all.Children.Add(new Border { Background = Brushes.White, CornerRadius = new CornerRadius(11), Child = list });
+        if (note is not null)
+        {
+            var n = Text(note, 11.5, Palette.InkDim).Margin(14, 6, 14);
+            n.TextWrapping = TextWrapping.Wrap;
+            all.Children.Add(n);
+        }
+        return all;
+    }
+
+    /// <summary>左边名字、右边控件的一行。</summary>
+    public static DockPanel Row(string name, FrameworkElement control)
+    {
+        control.VerticalAlignment = VerticalAlignment.Center;
+        var label = Text(name, 13, Palette.Ink).Margin(0, 0, 14);
+        if (control is not (TextBox or PasswordBox or Slider)) control.HorizontalAlignment = HorizontalAlignment.Right;
+        return new DockPanel { Children = { label.Dock(System.Windows.Controls.Dock.Left), control } };
+    }
+
     public static TextBox Input(string style, string placeholder, string text = "") =>
         new() { Style = Style(style), Tag = placeholder, Text = text };
 
@@ -77,6 +120,13 @@ public sealed class TilePanel : Panel
     public static void SetSpan(UIElement e, Size value) => e.SetValue(SpanProperty, value);
     public static Size GetSpan(UIElement e) => (Size)e.GetValue(SpanProperty);
 
+    /// <summary>拖动排序时的临时顺序；平时为空，按 Children 的顺序排。</summary>
+    public List<UIElement>? Order { get; set; }
+
+    private readonly Dictionary<UIElement, Point> _last = [];
+
+    private UIElement Child(int i) => Order is null ? InternalChildren[i] : Order[i];
+
     private (int Columns, double Step, Rect[] Cells, int Rows) Pack(double width)
     {
         var cols = Math.Max(1, (int)((width + MinGap) / (CellWidth + MinGap)));
@@ -85,7 +135,7 @@ public sealed class TilePanel : Panel
         var rows = 0;
         for (var i = 0; i < cells.Length; i++)
         {
-            var span = GetSpan(InternalChildren[i]);
+            var span = GetSpan(Child(i));
             int w = Math.Min((int)span.Width, cols), h = (int)span.Height;
             for (var at = 0; ; at++)
             {
@@ -110,7 +160,7 @@ public sealed class TilePanel : Panel
     {
         var w = double.IsInfinity(available.Width) ? CellWidth : available.Width;
         var (_, step, cells, rows) = Pack(w);
-        for (var i = 0; i < cells.Length; i++) InternalChildren[i].Measure(SizeOf(cells[i], step));
+        for (var i = 0; i < cells.Length; i++) Child(i).Measure(SizeOf(cells[i], step));
         return new Size(w, Math.Max(0, rows * (CellHeight + RowGap) - RowGap));
     }
 
@@ -118,7 +168,22 @@ public sealed class TilePanel : Panel
     {
         var (_, step, cells, _) = Pack(size.Width);
         for (var i = 0; i < cells.Length; i++)
-            InternalChildren[i].Arrange(new Rect(new Point(cells[i].X * step, cells[i].Y * (CellHeight + RowGap)), SizeOf(cells[i], step)));
+        {
+            var c = Child(i);
+            var at = new Point(cells[i].X * step, cells[i].Y * (CellHeight + RowGap));
+            c.Arrange(new Rect(at, SizeOf(cells[i], step)));
+            // 拖动时其他图标滑到新位置，正在拖的那个由拖动代码控制
+            if (Order is not null && _last.TryGetValue(c, out var from) && from != at && GetZIndex(c) == 0 && SystemParameters.ClientAreaAnimation)
+            {
+                var move = new TranslateTransform();
+                c.RenderTransform = move;
+                System.Windows.Media.Animation.DoubleAnimation Slide(double d) => new(d, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new System.Windows.Media.Animation.CubicEase() };
+                move.BeginAnimation(TranslateTransform.XProperty, Slide(from.X - at.X));
+                move.BeginAnimation(TranslateTransform.YProperty, Slide(from.Y - at.Y));
+            }
+            _last[c] = at;
+        }
+        if (_last.Count > cells.Length) foreach (var gone in _last.Keys.Where(k => !InternalChildren.Contains(k)).ToList()) _last.Remove(gone);
         return size;
     }
 }

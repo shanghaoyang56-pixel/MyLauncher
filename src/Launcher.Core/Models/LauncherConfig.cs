@@ -44,6 +44,13 @@ public sealed class LauncherSettings
     /// <summary>分区栏：auto（鼠标移到左边才显示）/ always</summary>
     public string Sidebar { get; set; } = "auto";
 
+    /// <summary>
+    /// 窗口拖到的位置，0 到 1，表示在屏幕空余空间里的比例（0.5 是正中）。空表示默认位置。
+    /// 用比例而不是像素，换显示器或改分辨率后也不会跑到屏幕外面。
+    /// </summary>
+    public double? WindowX { get; set; }
+    public double? WindowY { get; set; }
+
     /// <summary>首页网格里的小组件。</summary>
     public bool ShowAnniversary { get; set; } = true;
     public bool ShowTodo { get; set; } = true;

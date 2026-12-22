@@ -58,7 +58,7 @@ public partial class MainWindow
 
         var add = new Border
         {
-            Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(IconSize * 0.25), Background = Palette.GlassHover,
+            Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(IconSize * 0.25), Background = Palette.GlassInput,
             BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), Child = Icons.Draw(Icons.Plus, 22, Palette.Text),
         };
         Tiles.Children.Add(TileButton(add, "添加", "添加网址、程序、文件夹或脚本", () => OpenItemSheet(null)));
@@ -99,6 +99,7 @@ public partial class MainWindow
         b.Tag = item.Id;
         b.ContextMenuOpening += (_, _) => b.ContextMenu = ItemMenu(item); // 右键时才建菜单
         b.ContextMenu = new ContextMenu();
+        EnableDrag(b);
         return b;
     }
 
@@ -125,7 +126,9 @@ public partial class MainWindow
             {
                 box.Background = Brushes.White;
                 box.BorderBrush = Palette.Line;
-                if (c.Full) box.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+                if (c.Full && FillsEdge(image)) // 白底上再铺图，图标四角透明也不会漏出壁纸
+                    box.Child = new Border { CornerRadius = box.CornerRadius, Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill } };
+                else if (c.Full) box.Child = new Image { Source = image, Width = size * 0.72, Height = size * 0.72 }; // 镂空的标志留出白边
                 else box.Child = new Image { Source = image, Width = size * part, Height = size * part };
                 return box;
             }
@@ -140,6 +143,68 @@ public partial class MainWindow
             box.Child = t;
         }
         return box;
+    }
+
+    /// <summary>图片上边缘中间不透明，说明它本身就是一整块图标。</summary>
+    private static bool FillsEdge(System.Windows.Media.Imaging.BitmapSource image)
+    {
+        var bgra = new System.Windows.Media.Imaging.FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+        var pixel = new byte[4];
+        bgra.CopyPixels(new Int32Rect(bgra.PixelWidth / 2, Math.Min(2, bgra.PixelHeight - 1), 1, 1), pixel, 4, 0);
+        return pixel[3] > 200;
+    }
+
+    // ---------- 拖动排序 ----------
+
+    private void EnableDrag(Button tile)
+    {
+        Point start = default;
+        var dragging = false;
+        tile.PreviewMouseLeftButtonDown += (_, e) => { start = e.GetPosition(Tiles); dragging = false; };
+        tile.PreviewMouseMove += (_, e) =>
+        {
+            if (e.LeftButton != MouseButtonState.Pressed || start == default) return;
+            var at = e.GetPosition(Tiles);
+            if (!dragging)
+            {
+                if ((at - start).Length < 6) return;
+                dragging = true;
+                Tiles.Order = Tiles.Children.Cast<UIElement>().ToList();
+                Panel.SetZIndex(tile, 1);
+                tile.Opacity = 0.9;
+                tile.ToolTip = null;
+                tile.CaptureMouse();
+            }
+            // 移到哪个图标上，就排到它的位置；小组件和“添加”不参与
+            var order = Tiles.Order!;
+            var over = order.OfType<Button>().FirstOrDefault(b => b != tile && b.Tag is string && System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(b).Contains(at));
+            if (over is not null)
+            {
+                var to = order.IndexOf(over);
+                order.Remove(tile);
+                order.Insert(to, tile);
+                Tiles.InvalidateMeasure();
+                Tiles.UpdateLayout();
+            }
+            var slot = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(tile);
+            tile.RenderTransform = new TranslateTransform(at.X - slot.X - slot.Width / 2, at.Y - slot.Y - IconSize / 2.0);
+            e.Handled = true;
+        };
+        void End(bool save)
+        {
+            start = default;
+            if (!dragging) return;
+            dragging = false;
+            var ids = Tiles.Order!.OfType<Button>().Select(b => b.Tag).OfType<string>().ToList();
+            Tiles.Order = null;
+            tile.ReleaseMouseCapture();
+            Panel.SetZIndex(tile, 0);
+            // 保存后会按新顺序重画
+            if (save) TryConfig(() => _hub.UpdateConfig(c => { if (c.Groups.Find(g => g.Id == _page) is { } g) g.PinnedItems = ids; }));
+            else RefreshTiles();
+        }
+        tile.PreviewMouseLeftButtonUp += (_, e) => { if (dragging) { e.Handled = true; End(true); } else start = default; };
+        tile.LostMouseCapture += (_, _) => { if (dragging) End(false); };
     }
 
     /// <summary>后台取到图标后，只换那一个格子。</summary>
@@ -220,9 +285,9 @@ public partial class MainWindow
     private void RefreshSearchBar()
     {
         var engine = Engines.FirstOrDefault(e => e.Id == _hub.Config.Settings.SearchEngine, Engines[0]);
-        EngineButton.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Icons.Draw(Icons.Search, 18, Palette.InkDim, 1.9), Icons.Draw(Icons.Chevron, 12, Palette.InkDim, 2.2).Margin(3) } };
+        EngineButton.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Icons.Draw(Icons.Search, 18, Palette.TextDim, 1.9), Icons.Draw(Icons.Chevron, 12, Palette.TextDim, 2.2).Margin(3) } };
         EngineButton.ToolTip = $"现在用{engine.Name}，点击切换";
-        SearchBox.Tag = "输入搜索内容，+ 开头记任务";
+        SearchBox.Tag = "搜索，或用 + 开头记任务";
     }
 
     private static int Score(Item item, string q)
@@ -276,7 +341,7 @@ public partial class MainWindow
 
     private static FrameworkElement Badge(string icon) => new Border
     {
-        Width = 28, Height = 28, CornerRadius = new CornerRadius(7), Background = Palette.AccentSoft, Child = Icons.Draw(icon, 16, Palette.Accent, 2),
+        Width = 28, Height = 28, CornerRadius = new CornerRadius(7), Background = Palette.GlassHover, Child = Icons.Draw(icon, 16, Palette.Text, 2),
     };
 
     private void AddResult(FrameworkElement icon, string text, string meta, Action<bool> run)
@@ -285,9 +350,9 @@ public partial class MainWindow
         _resultActions.Add(run);
         var row = new DockPanel();
         row.Children.Add(icon.Dock(Dock.Left));
-        row.Children.Add(Ui.Text(meta, 11.5, Palette.InkDim).Margin(12).Dock(Dock.Right));
-        row.Children.Add(Ui.Text(text, 13, Palette.Ink).Margin(10));
-        var box = new Border { Child = row, Padding = new Thickness(8, 5, 10, 5), CornerRadius = new CornerRadius(8), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        row.Children.Add(Ui.Text(meta, 11.5, Palette.TextDim).Margin(12).Dock(Dock.Right));
+        row.Children.Add(Ui.Text(text, 13).Margin(10));
+        var box = new Border { Child = row, Padding = new Thickness(8, 5, 12, 5), CornerRadius = new CornerRadius(12), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         box.MouseEnter += (_, _) => Select(index);
         box.MouseLeftButtonUp += (_, _) => run(false);
         ResultList.Children.Add(box);
@@ -298,6 +363,6 @@ public partial class MainWindow
         var n = ResultList.Children.Count;
         if (n == 0) return;
         _selected = (index % n + n) % n;
-        for (var i = 0; i < n; i++) ((Border)ResultList.Children[i]).Background = i == _selected ? Palette.AccentSoft : Brushes.Transparent;
+        for (var i = 0; i < n; i++) ((Border)ResultList.Children[i]).Background = i == _selected ? Palette.GlassHover : Brushes.Transparent;
     }
 }

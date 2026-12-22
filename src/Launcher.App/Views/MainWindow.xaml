@@ -15,24 +15,19 @@
             <Grid.RowDefinitions><RowDefinition Height="92" /><RowDefinition /></Grid.RowDefinitions>
 
             <ScrollViewer x:Name="GridScroll" Grid.Row="1" Margin="-13,0" VerticalScrollBarVisibility="Hidden" Focusable="False">
-                <!-- 底部淡出，不生硬切断 -->
-                <ScrollViewer.OpacityMask>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Offset="0.88" Color="Black" /><GradientStop Offset="1" Color="Transparent" /></LinearGradientBrush>
-                </ScrollViewer.OpacityMask>
                 <v:TilePanel x:Name="Tiles" Margin="0,4,0,56" KeyboardNavigation.DirectionalNavigation="Contained" />
             </ScrollViewer>
             <DockPanel x:Name="TaskPage" Grid.Row="1" MaxWidth="720" Margin="0,0,0,22" Visibility="Collapsed" />
 
-            <Border x:Name="SearchBar" Height="44" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="14" Background="{x:Static v:Palette.Search}">
+            <v:Frost x:Name="SearchBar" Height="44" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="22" Tint="{x:Static v:Palette.SearchTint}" BorderBrush="{x:Static v:Palette.GlassEdge}" BorderThickness="1">
                 <DockPanel>
-                    <Button x:Name="EngineButton" Style="{StaticResource GhostButton}" DockPanel.Dock="Left" Margin="7,0,0,0" Padding="8,5" VerticalAlignment="Center" />
-                    <TextBox x:Name="SearchBox" Style="{StaticResource InputBase}" Background="Transparent" Foreground="{x:Static v:Palette.Ink}" FontSize="14" Padding="4,0" />
+                    <Button x:Name="EngineButton" Style="{StaticResource GlassButton}" DockPanel.Dock="Left" Margin="8,0,0,0" Padding="8,5" VerticalAlignment="Center" />
+                    <TextBox x:Name="SearchBox" Style="{StaticResource InputBase}" Background="Transparent" Foreground="White" CaretBrush="White" FontSize="14.5" Padding="4,0" />
                 </DockPanel>
-            </Border>
-            <Border x:Name="Results" Grid.Row="1" Margin="0,-18,0,20" VerticalAlignment="Top" HorizontalAlignment="Center" Padding="5" CornerRadius="12"
-                    Background="{x:Static v:Palette.Paper}" BorderBrush="{x:Static v:Palette.Line}" BorderThickness="1" Visibility="Collapsed">
+            </v:Frost>
+            <v:Frost x:Name="Results" Grid.Row="1" Margin="0,-18,0,20" VerticalAlignment="Top" HorizontalAlignment="Center" Padding="5" CornerRadius="18" Tint="{x:Static v:Palette.PopupTint}" BorderBrush="{x:Static v:Palette.GlassEdge}" BorderThickness="1" Visibility="Collapsed">
                 <StackPanel x:Name="ResultList" />
-            </Border>
+            </v:Frost>
         </Grid>
 
         <!-- 分区栏：默认藏起来，鼠标移到左边才出现；齿轮一直在 -->
@@ -45,10 +40,10 @@
         <!-- 弹窗：设置、编辑任务、编辑快捷方式、脚本输出 -->
         <Grid x:Name="SheetLayer" Visibility="Collapsed">
             <Rectangle x:Name="Scrim" Fill="#73000000" />
-            <Border x:Name="Sheet" HorizontalAlignment="Center" Margin="24" CornerRadius="14" Background="{x:Static v:Palette.Paper}" />
+            <Border x:Name="Sheet" HorizontalAlignment="Center" Margin="24" CornerRadius="18" Background="{x:Static v:Palette.Paper}" />
         </Grid>
 
-        <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="40,0,40,22" Padding="14,8" CornerRadius="10" Background="#F2202226" Visibility="Collapsed" />
+        <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="40,0,40,22" Padding="16,9" CornerRadius="19" Background="#F22C2C2E" Visibility="Collapsed" />
         <Border x:Name="DropHint" BorderBrush="#B3FFFFFF" BorderThickness="2" CornerRadius="16" Margin="10" Background="#99000000" IsHitTestVisible="False" Visibility="Collapsed">
             <TextBlock Text="松开即可添加到当前分区" Foreground="White" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>

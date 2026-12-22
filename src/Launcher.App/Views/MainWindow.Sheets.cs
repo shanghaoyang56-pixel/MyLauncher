@@ -32,6 +32,7 @@ public partial class MainWindow
     private void ShowSheet(UIElement content, double width)
     {
         Sheet.HorizontalAlignment = HorizontalAlignment.Center;
+        Sheet.Background = Palette.Paper;
         Sheet.Width = width;
         Sheet.Height = double.NaN;
         Sheet.Margin = new Thickness(24);
@@ -160,10 +161,10 @@ public partial class MainWindow
             {
                 Ui.Field("标题", title),
                 together,
-                Ui.Field("状态", Ui.Chips("PaperChip", [(TaskStatuses.Todo, "未开始"), (TaskStatuses.Doing, "进行中"), (TaskStatuses.Done, "已完成")], status, v => status = v)),
+                Ui.Field("状态", Ui.Segments([(TaskStatuses.Todo, "未开始"), (TaskStatuses.Doing, "进行中"), (TaskStatuses.Done, "已完成")], status, v => status = v)),
                 Ui.Field("时间", new StackPanel { Children = { when, quick } }),
-                Ui.Field("优先级", Ui.Chips("PaperChip", [(0, "无"), (1, "低"), (2, "中"), (3, "高")], priority, v => priority = v)),
-                Ui.Field("重复", Ui.Chips("PaperChip", [("", "不重复"), ("daily", "每天"), ("workdays", "工作日"), ("weekly", "每周"), ("monthly", "每月")], repeat, v => repeat = v)),
+                Ui.Field("优先级", Ui.Segments([(0, "无"), (1, "低"), (2, "中"), (3, "高")], priority, v => priority = v)),
+                Ui.Field("重复", Ui.Segments([("", "不重复"), ("daily", "每天"), ("workdays", "工作日"), ("weekly", "每周"), ("monthly", "每月")], repeat, v => repeat = v)),
                 t.Plan is null ? Ui.Field("步骤", new StackPanel { Children = { steps, more } }) : new StackPanel(),
                 Ui.Field("项目", project),
                 Ui.Field("标签", tags),
@@ -205,11 +206,11 @@ public partial class MainWindow
             target.Tag = isScript ? "D:\\scripts\\backup.ps1，或一行命令" : "https://… 或 D:\\Apps\\xxx.exe";
             hint.Text = isScript ? "在后台运行，可以看到输出。支持 ps1、bat、cmd、py、js，或者直接写一行命令。" : "用系统默认方式打开。";
         }
-        var kind = Ui.Chips("PaperChip", [(false, "快捷方式"), (true, "脚本或命令")], isScript, v => { isScript = v; Update(); });
+        var kind = Ui.Segments([(false, "快捷方式"), (true, "脚本或命令")], isScript, v => { isScript = v; Update(); }, 7);
         target.TextChanged += (_, _) =>
         {
             // 填了脚本文件就自动切到“脚本或命令”
-            if (item is null && !isScript && ItemFactory.InferType(target.Text.Trim('"')) == ItemTypes.Script) ((RadioButton)kind.Children[1]).IsChecked = true;
+            if (item is null && !isScript && ItemFactory.InferType(target.Text.Trim('"')) == ItemTypes.Script) ((RadioButton)((Panel)kind.Child).Children[1]).IsChecked = true;
             else Update();
         };
         Update();
@@ -287,7 +288,7 @@ public partial class MainWindow
             else if (_hub.FindItem(r.ItemId) is { } item) OpenRunSheet(_hub.Scripts.Start(item));
         };
         var copy = Ui.Button("GhostButton", "复制输出", () => { Copy(text.Text); ShowToast("已复制"); });
-        OpenSheet(run.Name, Math.Min(620, ActualWidth - 90), new Border { Margin = new Thickness(12, 0, 12, 0), CornerRadius = new CornerRadius(8), Background = Palette.Ink, Child = text },
+        OpenSheet(run.Name, Math.Min(620, ActualWidth - 90), new Border { Margin = new Thickness(16, 0, 16, 0), CornerRadius = new CornerRadius(12), Background = Palette.Ink, Child = text },
             new DockPanel { LastChildFill = true, Children = { button.Dock(Dock.Right), copy.Margin(0, 0, 8).Dock(Dock.Right), status } }, fill: true);
         (_shownRun, _runText, _runStatus, _runButton, _runVersion) = (run, text, status, button, -1);
         RefreshRunSheet();
@@ -332,7 +333,8 @@ public partial class MainWindow
 
         if (_anniversaryBack is null)
         {
-            _anniversaryBack = new Rectangle { RadiusX = 14, RadiusY = 14 };
+            _anniversaryBack = new Rectangle { RadiusX = 20, RadiusY = 20 };
+            _anniversary.MouseLeftButtonDown += (_, e) => e.Handled = true; // 不当成拖动窗口
             _anniversary.MouseLeftButtonUp += (_, _) => OpenAnniversarySheet();
             _anniversary.SizeChanged += (_, e) => _dial.Width = Math.Max(0, e.NewSize.Height - 28);
         }
@@ -345,7 +347,7 @@ public partial class MainWindow
             var image = path is null ? null : Wallpapers.Load(path, (int)(400 * scale), (int)(170 * scale));
             _anniversaryBack.Fill = image is not null
                 ? new ImageBrush(image) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top }
-                : new LinearGradientBrush(Color.FromRgb(0x2F, 0x4C, 0x7C), Color.FromRgb(0xC9, 0x86, 0x7E), 20);
+                : new LinearGradientBrush(Color.FromRgb(0x4B, 0x6C, 0xB7), Color.FromRgb(0x9B, 0x6F, 0xB0), 35);
         }
 
         var number = new TextBlock { Foreground = Palette.Text, VerticalAlignment = VerticalAlignment.Center };
@@ -354,16 +356,20 @@ public partial class MainWindow
             number.Inlines.Add(new System.Windows.Documents.Run(Math.Abs(days).ToString("N0")) { FontFamily = Palette.Digits, FontSize = 38, FontWeight = FontWeights.SemiBold });
             number.Inlines.Add(new System.Windows.Documents.Run(days >= 0 ? "  天" : "  天后") { FontSize = 13 });
         }
-        else number.Inlines.Add(new System.Windows.Documents.Run("点这里设置日子") { FontSize = 17 });
-        var top = Ui.Text(title, 13.5);
+        else // 还没设置纪念日时先当日历用
+        {
+            number.Inlines.Add(new System.Windows.Documents.Run(DateTime.Now.Day.ToString()) { FontFamily = Palette.Digits, FontSize = 42, FontWeight = FontWeights.SemiBold });
+            number.Inlines.Add(new System.Windows.Documents.Run("  " + DateTime.Now.ToString("dddd", Zh)) { FontSize = 14 });
+        }
+        var top = Ui.Text(has ? title : DateTime.Now.ToString("yyyy年M月", Zh), 13.5, bold: true);
         top.VerticalAlignment = VerticalAlignment.Top;
-        var bottom = Ui.Text(has ? date.ToString("yyyy年M月d日", Zh) : "", 12.5, Palette.TextDim);
+        var bottom = Ui.Text(has ? date.ToString("yyyy年M月d日", Zh) : "点击设置纪念日", 12.5, Palette.TextDim);
         bottom.VerticalAlignment = VerticalAlignment.Bottom;
 
         _anniversary.Children.Clear();
         _anniversary.Children.Add(_anniversaryBack);
         // 左边压暗一点，任何图片上字都看得清
-        _anniversary.Children.Add(new Rectangle { RadiusX = 14, RadiusY = 14, Fill = new LinearGradientBrush(Color.FromArgb(150, 0, 0, 0), Color.FromArgb(40, 0, 0, 0), 0) });
+        _anniversary.Children.Add(new Rectangle { RadiusX = 20, RadiusY = 20, Fill = new LinearGradientBrush(Color.FromArgb((byte)(path is null ? 30 : 150), 0, 0, 0), Color.FromArgb((byte)(path is null ? 0 : 40), 0, 0, 0), 0) });
         _anniversary.Children.Add(new Grid { Margin = new Thickness(20, 16, 150, 16), Children = { top, number, bottom } });
         _anniversary.Children.Add(_dial);
         _dial.Show(DateTime.Now);
@@ -410,15 +416,21 @@ public partial class MainWindow
         var s = _hub.Config.Settings;
         TextBlock Note(string text)
         {
-            var t = Ui.Text(text, 11.5, Palette.InkDim).Margin(0, 6);
+            var t = Ui.Text(text, 12, Palette.InkDim);
             t.TextWrapping = TextWrapping.Wrap;
             return t;
         }
+        CheckBox Toggle(string text, bool on, Action<bool> set)
+        {
+            var c = new CheckBox { Style = Ui.Style("PaperCheck"), Content = text, IsChecked = on };
+            c.Click += (_, _) => set(c.IsChecked == true);
+            return c;
+        }
 
         // 窗口大小
-        var size = Ui.Chips("PaperChip", [((860, 540), "小"), ((960, 600), "中"), ((1120, 700), "大"), ((1280, 800), "特大")], (s.WindowWidth, s.WindowHeight),
+        var size = Ui.Segments([((860, 540), "小"), ((960, 600), "中"), ((1120, 700), "大"), ((1280, 800), "特大")], (s.WindowWidth, s.WindowHeight),
             v => { SaveSettings(x => (x.WindowWidth, x.WindowHeight) = v); ApplyGeometry(); });
-        var iconSize = Ui.Chips("PaperChip", [(48, "小"), (56, "中"), (64, "大")], s.IconSize, v => SaveSettings(x => x.IconSize = v));
+        var iconSize = Ui.Segments([(48, "小"), (56, "中"), (64, "大")], s.IconSize, v => SaveSettings(x => x.IconSize = v));
 
         // 背景
         var pick = Ui.Button("PaperButton", "选图片…", () =>
@@ -432,8 +444,8 @@ public partial class MainWindow
             });
         });
         var reset = Ui.Button("PaperButton", "用内置远山", () => SaveSettings(x => x.Wallpaper = "")).Margin(8);
-        var scene = Ui.Chips("PaperChip", [("auto", "跟随时间"), ("dawn", "清晨"), ("day", "白天"), ("dusk", "黄昏"), ("night", "夜晚")], s.Scene,
-            v => SaveSettings(x => { x.Scene = v; x.Wallpaper = ""; })).Margin(0, 9);
+        var scene = Ui.Segments([("auto", "跟随时间"), ("dawn", "清晨"), ("day", "白天"), ("dusk", "黄昏"), ("night", "夜晚")], s.Scene,
+            v => SaveSettings(x => { x.Scene = v; x.Wallpaper = ""; }));
         var dim = new Slider { Minimum = 0, Maximum = 0.8, Value = s.WallpaperDim, SmallChange = 0.05, LargeChange = 0.1, IsMoveToPointEnabled = true };
         dim.ValueChanged += (_, _) => Dim.Opacity = dim.Value; // 先预览
         void SaveDim() { if (Math.Abs(dim.Value - _hub.Config.Settings.WallpaperDim) > 0.001) SaveSettings(x => x.WallpaperDim = Math.Round(dim.Value, 2)); }
@@ -442,30 +454,31 @@ public partial class MainWindow
 
         // AI 接口
         var api = _app.Api;
-        var apiOn = new CheckBox { Style = Ui.Style("PaperCheck"), Content = "允许 AI 和其他程序调用", IsChecked = s.Api.Enabled };
-        var apiNote = Note("");
-        void ApiState() => apiNote.Text = api.Error ?? (api.Running
-            ? $"只在本机可用，每次调用都要带令牌。地址 http://127.0.0.1:{api.Port}，MCP 在 /mcp。" : "已关闭。");
-        apiOn.Click += (_, _) => { SaveSettings(x => x.Api.Enabled = apiOn.IsChecked == true); _app.ApplyApi(); ApiState(); };
+        TextBox Value() => new() { Style = Ui.Style("RowInput"), IsReadOnly = true, FontFamily = Palette.Mono, FontSize = 12 };
+        TextBox apiUrl = Value(), mcpUrl = Value();
+        void ApiState()
+        {
+            apiUrl.Text = api.Running ? $"http://127.0.0.1:{api.Port}/api" : api.Error ?? "已关闭";
+            mcpUrl.Text = api.Running ? $"http://127.0.0.1:{api.Port}/mcp" : "已关闭";
+        }
+        var apiOn = Toggle("允许 AI 和其他程序调用", s.Api.Enabled, v => { SaveSettings(x => x.Api.Enabled = v); _app.ApplyApi(); ApiState(); });
         ApiState();
-        var copyCommand = Ui.Button("PaperButton", "复制 Claude Code 接入命令", () =>
+        var copyCommand = Ui.Button("PaperButton", "复制命令", () =>
         {
             Copy($"claude mcp add --scope user --transport http mylauncher http://127.0.0.1:{s.Api.Port}/mcp --header \"Authorization: Bearer {api.Token}\"");
             ShowToast("已复制，粘贴到终端运行一次就能用");
         });
-        var copyToken = Ui.Button("PaperButton", "复制令牌", () => { Copy(api.Token); ShowToast("已复制"); }).Margin(8);
-        var newToken = Ui.Button("GhostButton", "换一个令牌", () => { api.ResetToken(); ShowToast("已换新令牌，旧的不能再用，接入过的 AI 要重新配置"); }).Margin(-8, 6);
-        newToken.HorizontalAlignment = HorizontalAlignment.Left;
+        var copyToken = Ui.Button("PaperButton", "复制令牌", () => { Copy(api.Token); ShowToast("已复制"); });
+        var newToken = Ui.Button("PaperButton", "更换", () => { api.ResetToken(); ShowToast("已换新令牌，旧的不能再用，接入过的 AI 要重新配置"); }).Margin(8);
 
         // 规划用的 AI
         var dir = _hub.ConfigFile.DataDirectory;
         var provider = _hub.Config.AiProviders.FirstOrDefault() ?? new AiProvider();
         var hasKey = Secrets.Exists(dir, provider.SecretRef);
-        var baseUrl = Ui.Input("PaperInput", "https://api.deepseek.com", provider.BaseUrl);
-        var model = Ui.Input("PaperInput", "模型名", provider.Model);
-        var secret = new PasswordBox { Height = 30, Padding = new Thickness(6, 0, 6, 0), VerticalContentAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Palette.Ink };
-        var secretBox = new Border { Child = secret, Background = Brushes.White, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
-        var aiNote = Note(hasKey ? "密钥已保存。重新填写会覆盖。" : "没有密钥也能用：在计划页点“用网页 AI 起草”。");
+        var baseUrl = Ui.Input("RowInput", "https://api.deepseek.com", provider.BaseUrl);
+        var model = Ui.Input("RowInput", "模型名", provider.Model);
+        var secret = new PasswordBox { Height = 30, Padding = new Thickness(6, 0, 6, 0), VerticalContentAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Right, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Palette.Ink };
+        var aiNote = Note(hasKey ? "密钥已保存，重新填写会覆盖。" : "没有密钥也能用：在计划页点“用网页 AI 起草”。");
         Button? test = null;
         test = Ui.Button("PaperButton", "保存并测试", async () =>
         {
@@ -485,59 +498,61 @@ public partial class MainWindow
             catch (Exception ex) when (ex is InvalidOperationException or IOException or ConfigException or System.Security.Cryptography.CryptographicException or UnauthorizedAccessException) { aiNote.Text = ex.Message; }
             finally { test.IsEnabled = true; }
         });
-        test.HorizontalAlignment = HorizontalAlignment.Left;
-        var planner = new StackPanel
-        {
-            Children =
-            {
-                Ui.Field("起草计划用的 AI：接口地址，兼容 OpenAI 格式就行", baseUrl), Ui.Field("模型", model),
-                Ui.Text("API 密钥，加密保存在本机", 12, Palette.InkDim).Margin(0, 0, 0, 5), secretBox, aiNote, test.Margin(0, 8, 0, 16),
-            },
-        };
+        aiNote.VerticalAlignment = VerticalAlignment.Center;
 
         // 其他
-        var autostart = new CheckBox { Style = Ui.Style("PaperCheck"), Content = "开机自动启动", IsChecked = Autostart.Enabled };
-        autostart.Click += (_, _) => { if (!Autostart.Set(autostart.IsChecked == true)) ShowToast("没能写入开机启动项", true); };
-        var blur = new CheckBox { Style = Ui.Style("PaperCheck"), Content = "点到别的窗口时自动收起", IsChecked = s.HideOnBlur, Margin = new Thickness(0, 10, 0, 0) };
-        blur.Click += (_, _) => SaveSettings(x => x.HideOnBlur = blur.IsChecked == true);
-        var config = Ui.Button("PaperButton", "打开 config.json", _app.OpenConfigFile);
-        var folder = Ui.Button("PaperButton", "打开数据文件夹", _app.OpenDataFolder).Margin(8);
-
-        var sidebar = new CheckBox { Style = Ui.Style("PaperCheck"), Content = "一直显示左边的分区栏", IsChecked = s.Sidebar == "always" };
-        sidebar.Click += (_, _) => { SaveSettings(x => x.Sidebar = sidebar.IsChecked == true ? "always" : "auto"); ShowRail(false); };
-        CheckBox Toggle(string text, bool on, Action<LauncherSettings, bool> set)
-        {
-            var c = new CheckBox { Style = Ui.Style("PaperCheck"), Content = text, IsChecked = on, Margin = new Thickness(0, 10, 0, 0) };
-            c.Click += (_, _) => SaveSettings(x => set(x, c.IsChecked == true));
-            return c;
-        }
-        var engine = Ui.Chips("PaperChip", Engines, s.SearchEngine, v => SaveSettings(x => x.SearchEngine = v));
+        var autostart = Toggle("开机自动启动", Autostart.Enabled, v => { if (!Autostart.Set(v)) ShowToast("没能写入开机启动项", true); });
+        var center = Ui.Button("PaperButton", "回到正中", () => { SaveSettings(x => x.WindowX = x.WindowY = null); ApplyGeometry(); });
+        var config = Ui.Button("PaperButton", "打开", _app.OpenConfigFile);
+        var folder = Ui.Button("PaperButton", "打开", _app.OpenDataFolder);
+        var engine = Ui.Segments(Engines, s.SearchEngine, v => SaveSettings(x => x.SearchEngine = v));
+        var memory = Ui.Text("", 13, Palette.InkDim);
 
         using var me = System.Diagnostics.Process.GetCurrentProcess();
-        (string Name, string Icon, UIElement[] Items)[] pages =
+        memory.Text = $"{me.WorkingSet64 / 1048576.0:0} MB";
+        static StackPanel Pair(params UIElement[] items)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var x in items) p.Children.Add(x);
+            return p;
+        }
+        (string Name, string Icon, string Color, UIElement[] Items)[] pages =
         [
-            ("常规", Icons.Settings,
+            ("常规", Icons.Settings, "#8E8E93",
             [
-                Ui.Field("窗口大小", size), Ui.Field("图标大小", iconSize),
-                Ui.Field("首页", new StackPanel { Children = { sidebar, Toggle("显示纪念日", s.ShowAnniversary, (x, v) => x.ShowAnniversary = v), Toggle("显示待办", s.ShowTodo, (x, v) => x.ShowTodo = v) } }),
+                Ui.Group("窗口", "按住窗口空白处可以拖动，双击空白处回到正中。", Ui.Row("窗口大小", size), Ui.Row("图标大小", iconSize), Ui.Row("窗口位置", center)),
+                Ui.Group("首页", "分区栏关着时，鼠标移到窗口左边会出现。图标可以直接拖动排序。",
+                    Toggle("一直显示分区栏", s.Sidebar == "always", v => { SaveSettings(x => x.Sidebar = v ? "always" : "auto"); ShowRail(false); }),
+                    Toggle("纪念日", s.ShowAnniversary, v => SaveSettings(x => x.ShowAnniversary = v)), Toggle("待办", s.ShowTodo, v => SaveSettings(x => x.ShowTodo = v))),
             ]),
-            ("壁纸", Icons.Image,
+            ("壁纸", Icons.Image, "#32ADE6",
             [
-                Ui.Field("自己的图片", new StackPanel { Orientation = Orientation.Horizontal, Children = { pick, reset } }),
-                Ui.Field("内置远山", scene), Ui.Field("暗度，图片太亮时调高", dim),
+                Ui.Group("图片", null, Ui.Row("自己的图片", Pair(pick, reset)), Ui.Row("暗度", dim.Margin(10))),
+                Ui.Group("内置远山", "配色可以跟着时间变，也可以固定一个时段。", Ui.Row("时段", scene)),
             ]),
-            ("搜索引擎", Icons.Search, [Ui.Field("回车时用哪个搜索", engine), Note("直接打字就会搜索，快捷方式和任务排在前面。")]),
-            ("AI 起草", Icons.ForGroup("ai"), [planner]),
-            ("AI 接口", Icons.Plug, [apiOn, apiNote, new WrapPanel { Margin = new Thickness(0, 12, 0, 0), Children = { copyCommand, copyToken } }, newToken]),
-            ("启动和收起", Icons.Power, [autostart, blur, Note($"{s.Hotkeys.TogglePanel} 呼出或收起，热键在 config.json 里改，保存后自动生效。")]),
-            ("数据", Icons.Folder,
+            ("搜索引擎", Icons.Search, "#FF9500", [Ui.Group(null, "直接打字就会搜索，快捷方式和任务排在网页前面。", Ui.Row("网页搜索", engine))]),
+            ("AI 起草", Icons.ForGroup("ai"), "#AF52DE",
             [
-                new StackPanel { Orientation = Orientation.Horizontal, Children = { config, folder } },
-                Note($"现在占用内存 {me.WorkingSet64 / 1048576.0:0} MB，收起 20 秒后会释放界面。"),
+                Ui.Group("起草计划用的模型", "兼容 OpenAI 格式的接口都可以。密钥加密保存在本机。", Ui.Row("接口地址", baseUrl), Ui.Row("模型", model), Ui.Row("API 密钥", secret)),
+                Ui.Group(null, null, new DockPanel { Children = { test.Dock(Dock.Right), aiNote.Margin(0, 0, 14) } }),
+            ]),
+            ("AI 接口", Icons.Plug, "#34C759",
+            [
+                Ui.Group(null, "只在本机可用，每次调用都要带令牌。", apiOn, Ui.Row("HTTP 地址", apiUrl), Ui.Row("MCP 地址", mcpUrl)),
+                Ui.Group("接入", "命令粘贴到终端运行一次，Claude Code 就能使用启动器。", Ui.Row("接入 Claude Code", copyCommand), Ui.Row("令牌", Pair(copyToken, newToken))),
+            ]),
+            ("启动和收起", Icons.Power, "#FF3B30",
+            [
+                Ui.Group(null, "热键在 config.json 里改，保存后自动生效。", autostart, Toggle("点到别的窗口时自动收起", s.HideOnBlur, v => SaveSettings(x => x.HideOnBlur = v)),
+                    Ui.Row("呼出热键", Ui.Text(s.Hotkeys.TogglePanel, 13, Palette.InkDim))),
+            ]),
+            ("数据", Icons.Folder, "#007AFF",
+            [
+                Ui.Group(null, "窗口收起 20 秒后会释放界面占用的内存。", Ui.Row("配置文件", config), Ui.Row("数据文件夹", folder), Ui.Row("现在占用内存", memory)),
             ]),
         ];
 
-        var heading = Ui.Text("", 15, Palette.Ink, bold: true);
+        var heading = Ui.Text("", 17, Palette.Ink, bold: true);
         var content = new StackPanel();
         void Show(int i)
         {
@@ -552,7 +567,7 @@ public partial class MainWindow
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             var item = new RadioButton { Style = Ui.Style("NavChip"), Content = row, IsChecked = i == open };
             var name = new TextBlock { Text = pages[i].Name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-            row.Children.Add(Icons.Draw(pages[i].Icon, 17));
+            row.Children.Add(new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(6), Background = Palette.Brush(pages[i].Color), Child = Icons.Draw(pages[i].Icon, 15, Brushes.White, 2) });
             row.Children.Add(name);
             item.Checked += (_, _) => Show(index);
             nav.Children.Add(item);
@@ -561,18 +576,17 @@ public partial class MainWindow
         var version = Ui.Text($"MyLauncher {typeof(App).Assembly.GetName().Version?.ToString(2)}", 11.5, Palette.InkDim).Margin(10, 0, 0, 2);
         var side = new Border
         {
-            Width = 176, Background = Palette.Nav, CornerRadius = new CornerRadius(14, 0, 0, 14), Padding = new Thickness(12, 16, 12, 14),
+            Width = 172, Background = Palette.Nav, CornerRadius = new CornerRadius(18, 0, 0, 18), Padding = new Thickness(12, 16, 12, 14),
             Child = new DockPanel { LastChildFill = false, Children = { nav.Dock(Dock.Top), version.Dock(Dock.Bottom) } },
         };
         var close = Ui.IconButton("GhostButton", Icons.Close, 30, 16, "关闭", CloseSheet);
-        var top = new DockPanel { Margin = new Thickness(28, 18, 14, 16), Children = { close.Dock(Dock.Right), heading } };
-        var main = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(28, 0, 28, 0), Margin = new Thickness(0, 0, 0, 16), Focusable = false };
+        var top = new DockPanel { Margin = new Thickness(36, 16, 14, 14), Children = { close.Dock(Dock.Right), heading } };
+        var main = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(22, 0, 22, 0), Margin = new Thickness(0, 0, 0, 14), Focusable = false };
         _shownRun = null;
         Toast.Visibility = Visibility.Collapsed;
-        ShowSheet(new DockPanel { Children = { side.Dock(Dock.Left), top.Dock(Dock.Top), main } }, Math.Min(660, Width - 80));
-        Sheet.HorizontalAlignment = HorizontalAlignment.Left;
-        Sheet.VerticalAlignment = VerticalAlignment.Bottom;
-        Sheet.Margin = new Thickness(16, 16, 16, 60); // 停在齿轮上方
-        Sheet.Height = Math.Min(460, ActualHeight - 76);
+        ShowSheet(new DockPanel { Children = { side.Dock(Dock.Left), top.Dock(Dock.Top), main } }, Math.Min(690, Width - 60));
+        Sheet.Background = Palette.Group;
+        Sheet.VerticalAlignment = VerticalAlignment.Center;
+        Sheet.Height = Math.Min(480, ActualHeight - 48);
     }
 }
