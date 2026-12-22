@@ -11,6 +11,7 @@ public sealed class ApiException(int status, string message) : Exception(message
 
 /// <summary>
 /// 给 AI 用的工具。HTTP 接口和 MCP 都走 <see cref="CallAsync"/>，行为完全一致。
+/// 计划里 AI 只能提草稿、领步骤、交结果，确认和采用都要用户在界面上做。
 /// 限制：只能启动已经在配置里的条目；脚本要用户勾选“允许 AI 运行”；只能新增网址条目，不能新增程序或脚本。
 /// </summary>
 public sealed class ApiTools(LauncherHub hub)
@@ -32,8 +33,8 @@ public sealed class ApiTools(LauncherHub hub)
     [
         new("get_summary", "今天的概况：当前时间、逾期和今天的任务、进行中的任务、本周完成数、正在运行的脚本。先调这个了解全局。",
             """{"type":"object","properties":{}}""", true),
-        new("list_tasks", "列出任务。view：today（含逾期和进行中）、upcoming（以后）、open（所有未完成，默认）、done、all、deleted（30 天内删除的）。",
-            """{"type":"object","properties":{"view":{"type":"string","enum":["today","upcoming","open","done","all","deleted"]},"project":{"type":"string"},"q":{"type":"string","description":"按文字筛选"},"limit":{"type":"integer","minimum":1,"maximum":500}}}""", true),
+        new("list_tasks", "列出任务。view：today（含逾期和进行中）、waiting（等用户决定）、upcoming（以后）、open（所有未完成，默认）、done、all、deleted（30 天内删除的）。",
+            """{"type":"object","properties":{"view":{"type":"string","enum":["today","waiting","upcoming","open","done","all","deleted"]},"project":{"type":"string"},"q":{"type":"string","description":"按文字筛选"},"limit":{"type":"integer","minimum":1,"maximum":500}}}""", true),
         new("add_task", "新增任务。可以只传 quick 一句话，例如“明天15:00 交周报 #工作 !高 每周”；也可以分字段传，分字段的值优先。",
             """{"type":"object","properties":{"quick":{"type":"string"},"title":{"type":"string"},""" + TaskFields + "}}"),
         new("update_task", "修改任务，只传要改的字段。status：todo / doing / done。",
@@ -43,6 +44,12 @@ public sealed class ApiTools(LauncherHub hub)
         new("delete_task", "删除任务，30 天内可以用 restore_task 恢复。",
             """{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}"""),
         new("restore_task", "恢复删除的任务。", """{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}"""),
+        new("propose_plan", "给任务起草人机协作计划。草稿要用户在启动器里确认后才能执行；用户确认过的计划不能再用这个改。by 填 me（用户本人）或 AI 的 id；定方向、划边界、验收要分给 me。",
+            """{"type":"object","properties":{"id":{"type":"string","description":"任务 id"},"steps":{"type":"array","items":{"type":"object","properties":{"text":{"type":"string"},"ask":{"type":"string","description":"给执行者的具体要求"},"by":{"type":"string"}},"required":["text"]}},"questions":{"type":"array","items":{"type":"string"},"description":"需要用户先决定的问题"}},"required":["id","steps"]}"""),
+        new("get_step", "领取任务计划里当前要做的一步：返回目标、边界、前面的结论和具体要求。必须遵守其中的边界。",
+            """{"type":"object","properties":{"id":{"type":"string","description":"任务 id"}},"required":["id"]}""", true),
+        new("submit_step", "交上当前这一步的结果。交上后由用户决定采用还是退回，不要自己接着做下一步。",
+            """{"type":"object","properties":{"id":{"type":"string","description":"任务 id"},"step":{"type":"string","description":"get_step 返回的步骤 id"},"result":{"type":"string"}},"required":["id","step","result"]}"""),
         new("list_items", "列出启动器里的快捷方式和脚本，拿到 id 才能启动。",
             """{"type":"object","properties":{"q":{"type":"string"},"group":{"type":"string"}}}""", true),
         new("launch_item", "打开一个快捷方式（程序、文件夹、文件或网址）。脚本请用 run_script。",
@@ -80,13 +87,50 @@ public sealed class ApiTools(LauncherHub hub)
                 return TaskJson(hub.Tasks.Add(draft));
             }
 
+            case "propose_plan":
+            {
+                var t = NeedTask(args);
+                if (t.Plan == Models.Plans.Active) throw new ApiException(403, "用户已经确认了计划，要改请让用户在启动器里点“改计划”");
+                if (args["steps"] is not JsonArray a || hub.Plans.ReadSteps(a) is not { Count: > 0 } steps) throw new ApiException(400, "steps 是空的");
+                var questions = (args["questions"] as JsonArray ?? []).Select(q => q?.ToString() ?? "").Where(q => q.Length > 0).Take(5).ToList();
+                hub.Plans.SetDraft(t.Id, steps, questions);
+                return Ok("草稿已放进启动器，等用户确认");
+            }
+
+            case "get_step":
+            {
+                var t = NeedTask(args);
+                if (t.Plan != Models.Plans.Active) throw new ApiException(409, t.Plan is null ? "这个任务没有计划" : "计划还没有经过用户确认");
+                var s = Models.Plans.Current(t) ?? throw new ApiException(409, "所有步骤都做完了，等用户确认完成");
+                if (s.WaitingForUser) throw new ApiException(409, "这一步的结果正在等用户决定");
+                return new JsonObject
+                {
+                    ["task"] = t.Id, ["step"] = s.Id, ["by"] = s.By ?? "me", ["canEditFiles"] = s.CanEdit, ["folder"] = t.Folder,
+                    ["prompt"] = PlanService.BuildPrompt(t, s),
+                };
+            }
+
+            case "submit_step":
+            {
+                var t = NeedTask(args);
+                var id = Need(args, "step");
+                if (t.Steps.Find(s => s.Id == id) is { By: null }) throw new ApiException(403, "这一步要用户本人来做");
+                try { hub.Plans.Submit(t.Id, id, Need(args, "result")); }
+                catch (InvalidOperationException ex) { throw new ApiException(409, ex.Message); }
+                hub.Notify("有一步等你决定", t.Title);
+                return Ok("已交上，等用户决定");
+            }
+
             case "update_task":
+                GuardPlan(args, args.Select(p => p.Key).Except(["id", "due", "time", "priority", "tags", "project", "repeat"]).ToList());
                 return TaskJson(hub.Tasks.Update(Need(args, "id"), t => Apply(t, args)) ?? throw NoTask(args));
 
             case "complete_task":
+                GuardPlan(args, ["status"]);
                 return TaskJson(hub.Tasks.Update(Need(args, "id"), t => t.Status = TaskStatuses.Done) ?? throw NoTask(args));
 
             case "delete_task":
+                GuardPlan(args, ["删除"]);
                 return hub.Tasks.Delete(Need(args, "id")) ? Ok("已删除，30 天内可以恢复") : throw NoTask(args);
 
             case "restore_task":
@@ -138,7 +182,7 @@ public sealed class ApiTools(LauncherHub hub)
                 return RunJson(hub.Scripts.Get(Need(args, "id")) ?? throw new ApiException(404, "没有这次运行，可能已经被清理"));
 
             case "notify":
-                hub.Notify(Str(args, "title") is { Length: > 0 } t ? t : "MyLauncher", Need(args, "text"));
+                hub.Notify(Str(args, "title") is { Length: > 0 } heading ? heading : "MyLauncher", Need(args, "text"));
                 return Ok("已发出通知");
 
             default: throw new ApiException(404, $"没有这个工具：{name}");
@@ -156,6 +200,7 @@ public sealed class ApiTools(LauncherHub hub)
         {
             ["now"] = now.ToString("yyyy-MM-dd HH:mm dddd", System.Globalization.CultureInfo.GetCultureInfo("zh-CN")),
             ["today"] = TaskArray(today),
+            ["waitingForUser"] = new JsonArray(hub.Tasks.Query("waiting").Select(t => (JsonNode?)new JsonObject { ["id"] = t.Id, ["title"] = t.Title }).ToArray()),
             ["overdueCount"] = today.Count(t => t.IsOverdue(now)),
             ["openCount"] = hub.Tasks.Query("open").Count,
             ["upcoming"] = TaskArray(hub.Tasks.Query("upcoming").Take(5)),
@@ -197,6 +242,15 @@ public sealed class ApiTools(LauncherHub hub)
 
     private Item NeedItem(JsonObject a) =>
         hub.FindItem(Need(a, "id")) ?? throw new ApiException(404, $"没有这个条目：{Str(a, "id")}，先用 list_items 查 id");
+
+    private TaskItem NeedTask(JsonObject a) => hub.Tasks.Get(Need(a, "id")) ?? throw NoTask(a);
+
+    /// <summary>有计划的任务，内容和完成状态由用户掌握，接口只能改日期这类安排。</summary>
+    private void GuardPlan(JsonObject a, List<string> fields)
+    {
+        if (fields.Count > 0 && hub.Tasks.Get(Str(a, "id")) is { Plan: not null })
+            throw new ApiException(403, $"这个任务有协作计划，{string.Join("、", fields)} 要由用户在启动器里操作。你可以用 get_step 领步骤、submit_step 交结果。");
+    }
 
     private static ApiException NoTask(JsonObject a) => new(404, $"没有这条任务：{Str(a, "id")}");
 

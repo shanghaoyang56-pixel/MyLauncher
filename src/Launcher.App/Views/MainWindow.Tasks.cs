@@ -15,7 +15,8 @@ public partial class MainWindow
     public void RefreshTasks()
     {
         RefreshTodayCard();
-        if (_page == TasksPage) BuildTaskPage();
+        if (_page != TasksPage) return;
+        if (_planId is null) BuildTaskPage(); else BuildPlanPage();
     }
 
     // ---------- 左边卡片：逾期、今天、进行中，然后是没定日期的 ----------
@@ -84,7 +85,7 @@ public partial class MainWindow
 
         var projects = _hub.Tasks.Projects();
         if (_taskProject is not null && !projects.Contains(_taskProject)) _taskProject = null;
-        BuildTaskFilter((Grid)TaskPage.Children[0], projects);
+        BuildTaskFilter((Grid)TaskPage.Children[0], projects); // 可能会切换 _taskView，要在查询之前
 
         _taskList.Children.Clear();
         var tasks = _hub.Tasks.Query(_taskView, _taskProject);
@@ -114,8 +115,11 @@ public partial class MainWindow
     {
         bar.Children.Clear();
         int Count(string view) => _hub.Tasks.Query(view, _taskProject).Count;
-        var views = Ui.Chips("GlassChip", [("today", $"今天 {Count("today")}"), ("upcoming", $"接下来 {Count("upcoming")}"), ("open", $"全部 {Count("open")}"), ("done", "已完成")],
-            _taskView, v => { _taskView = v; BuildTaskPage(); });
+        var waiting = Count("waiting");
+        if (waiting == 0 && _taskView == "waiting") _taskView = "today";
+        List<(string, string)> tabs = [("today", $"今天 {Count("today")}"), ("upcoming", $"接下来 {Count("upcoming")}"), ("open", $"全部 {Count("open")}"), ("done", "已完成")];
+        if (waiting > 0) tabs.Insert(0, ("waiting", $"等我决定 {waiting}"));
+        var views = Ui.Chips("GlassChip", tabs, _taskView, v => { _taskView = v; BuildTaskPage(); });
         var monday = DateTime.Today.AddDays(-(((int)DateTime.Today.DayOfWeek + 6) % 7));
         var week = Ui.Text($"本周完成 {_hub.Tasks.CompletedSince(monday)} 项", 12, Palette.TextDim);
 
@@ -141,6 +145,7 @@ public partial class MainWindow
 
     private string Heading(TaskItem t)
     {
+        if (_taskView == "waiting") return "等我决定";
         if (_taskView == "done") return t.Completed is { } c ? DayLabel(DateOnly.FromDateTime(c)) + "完成" : "已完成";
         if (t.Due is not { } d) return _taskView == "today" ? "进行中" : "没定日期";
         return d < Today ? "逾期" : DayLabel(d);
@@ -157,9 +162,11 @@ public partial class MainWindow
     private static string Meta(TaskItem t, bool withDay = true)
     {
         var parts = new List<string>();
+        var mine = Plans.NeedsUser(t);
+        if (mine) parts.Add(t.Plan == Plans.Draft ? "计划等你确认" : Plans.Current(t) switch { null => "等你验收", { WaitingForUser: true } => "结果等你决定", _ => "轮到你了" });
         if (withDay && t.Due is { } d) parts.Add(DayLabel(d));
         if (t.Time is { } time) parts.Add(time.ToString("HH:mm"));
-        if (t.Status == TaskStatuses.Doing) parts.Add("进行中");
+        if (t.Status == TaskStatuses.Doing && !mine) parts.Add("进行中");
         if (t.Project is not null) parts.Add("#" + t.Project);
         parts.AddRange(t.Tags.Select(x => "@" + x));
         if (t.Steps.Count > 0) parts.Add($"{t.Steps.Count(s => s.Done)}/{t.Steps.Count} 步");
@@ -186,9 +193,9 @@ public partial class MainWindow
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title } };
         // 逾期的写出是哪天；卡片里今天的不用再写“今天”
         var meta = Meta(t, withDay: late || compact && t.Due is not null && t.Due != Today || _taskView is "done" && !compact);
-        if (meta.Length > 0) text.Children.Add(Ui.Text(meta, 11.5, late ? Palette.Late : Palette.TextDim).Margin(0, 1));
+        if (meta.Length > 0) text.Children.Add(Ui.Text(meta, 11.5, late ? Palette.Late : Plans.NeedsUser(t) ? Palette.Priority[2] : Palette.TextDim).Margin(0, 1));
 
-        var row = Ui.Button("RowButton", text, () => OpenTaskSheet(t));
+        var row = Ui.Button("RowButton", text, () => { if (t.Plan is null) OpenTaskSheet(t); else OpenPlan(t.Id); });
         row.Padding = new Thickness(4, 3, 8, 3);
         row.VerticalAlignment = VerticalAlignment.Center;
         row.ContextMenu = new ContextMenu();
@@ -207,6 +214,8 @@ public partial class MainWindow
     private ContextMenu TaskMenu(TaskItem t)
     {
         var menu = new ContextMenu();
+        if (t.Plan is not null) menu.Items.Add(Ui.MenuItem("打开协作计划", () => OpenPlan(t.Id)));
+        else if (!t.IsDone) menu.Items.Add(Ui.MenuItem("和 AI 一起做", () => StartPlan(t)));
         void Change(string text, Action<TaskItem> change) => menu.Items.Add(Ui.MenuItem(text, () => _hub.Tasks.Update(t.Id, change)));
         if (!t.IsDone)
         {

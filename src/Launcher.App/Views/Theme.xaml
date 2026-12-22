@@ -38,6 +38,19 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+    <Style x:Key="GlassAction" TargetType="Button" BasedOn="{StaticResource GlassButton}">
+        <Setter Property="Foreground" Value="{x:Static v:Palette.Text}" />
+        <Setter Property="Background" Value="{x:Static v:Palette.GlassInput}" />
+        <Setter Property="Padding" Value="12,6" />
+    </Style>
+    <Style x:Key="GlassPrimary" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
+        <Setter Property="Foreground" Value="{x:Static v:Palette.Accent}" />
+        <Setter Property="Background" Value="{x:Static v:Palette.Active}" />
+        <Setter Property="Padding" Value="14,6" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="White" /></Trigger>
+        </Style.Triggers>
+    </Style>
     <Style x:Key="PaperButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
         <Setter Property="Foreground" Value="{x:Static v:Palette.Ink}" />
         <Setter Property="Background" Value="White" />

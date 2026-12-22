@@ -10,8 +10,8 @@ public sealed class ScriptRun
 {
     public const int MaxOutputBytes = 64 * 1024;
 
-    private readonly byte[] _ring = new byte[MaxOutputBytes];
-    private long _written;
+    private readonly Tail _all = new();
+    private readonly Tail? _answer;
     internal Process? Process;
     internal readonly TaskCompletionSource Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -24,30 +24,52 @@ public sealed class ScriptRun
     public bool Stopped { get; internal set; }
     public bool Running => Finished is null;
     public Task Completion => Done.Task;
-    public long Version => Interlocked.Read(ref _written);
+    public bool TimedOut { get; internal set; }
+    public long Version => _all.Written;
 
-    internal void Append(ReadOnlySpan<byte> data)
+    /// <param name="keepAnswer">另外单独保存标准输出：命令行 AI 的进度走标准错误，回答走标准输出。</param>
+    public ScriptRun(bool keepAnswer = false) => _answer = keepAnswer ? new Tail() : null;
+
+    internal void Append(ReadOnlySpan<byte> data, bool isError = false)
     {
-        lock (_ring)
-        {
-            foreach (var b in data) _ring[_written++ % MaxOutputBytes] = b;
-        }
+        _all.Append(data);
+        if (!isError) _answer?.Append(data);
     }
 
-    public string Output()
+    public string Output() => _all.Text();
+
+    /// <summary>只有标准输出的内容。</summary>
+    public string Answer() => (_answer ?? _all).Text();
+
+    private sealed class Tail
     {
-        byte[] bytes;
-        bool cut;
-        lock (_ring)
+        private readonly byte[] _ring = new byte[MaxOutputBytes];
+        private long _written;
+        public long Written => Interlocked.Read(ref _written);
+
+        public void Append(ReadOnlySpan<byte> data)
         {
-            cut = _written > MaxOutputBytes;
-            var n = (int)Math.Min(_written, MaxOutputBytes);
-            bytes = new byte[n];
-            for (var i = 0; i < n; i++) bytes[i] = _ring[(_written - n + i) % MaxOutputBytes];
+            lock (_ring)
+            {
+                foreach (var b in data) _ring[_written++ % MaxOutputBytes] = b;
+            }
         }
-        var start = 0;
-        if (cut) start = Math.Max(0, Array.IndexOf(bytes, (byte)'\n') + 1); // 从完整的一行开始
-        return (cut ? "……（前面的输出已省略）\n" : "") + Decode(bytes.AsSpan(start));
+
+        public string Text()
+        {
+            byte[] bytes;
+            bool cut;
+            lock (_ring)
+            {
+                cut = _written > MaxOutputBytes;
+                var n = (int)Math.Min(_written, MaxOutputBytes);
+                bytes = new byte[n];
+                for (var i = 0; i < n; i++) bytes[i] = _ring[(_written - n + i) % MaxOutputBytes];
+            }
+            var start = 0;
+            if (cut) start = Math.Max(0, Array.IndexOf(bytes, (byte)'\n') + 1); // 从完整的一行开始
+            return (cut ? "……（前面的输出已省略）\n" : "") + Decode(bytes.AsSpan(start));
+        }
     }
 
     /// <summary>先按 UTF-8 解，解不了就按系统的本地编码（中文 Windows 是 GBK）。</summary>
@@ -117,12 +139,14 @@ public sealed class ScriptRunner
         return psi;
     }
 
-    public ScriptRun Start(Item item)
+    /// <param name="input">写到标准输入的内容；给了就另外单独保存标准输出。</param>
+    /// <param name="timeout">超过这个时间自动停止。</param>
+    public ScriptRun Start(Item item, string? input = null, TimeSpan? timeout = null)
     {
         var running = Runs.FirstOrDefault(r => r.Running && r.ItemId == item.Id);
         if (running is not null) return running; // 同一个脚本不重复开
 
-        var run = new ScriptRun { Id = "r" + Interlocked.Increment(ref _next), ItemId = item.Id, Name = item.Name };
+        var run = new ScriptRun(keepAnswer: input is not null) { Id = "r" + Interlocked.Increment(ref _next), ItemId = item.Id, Name = item.Name };
         lock (_runs)
         {
             _runs.Add(run);
@@ -134,8 +158,7 @@ public sealed class ScriptRunner
             var psi = BuildStartInfo(item);
             var p = Process.Start(psi) ?? throw new InvalidOperationException("进程没有启动");
             run.Process = p;
-            p.StandardInput.Close(); // 脚本等键盘输入时直接得到结束，不会一直卡住
-            _ = WatchAsync(run, p);
+            _ = WatchAsync(run, p, input, timeout);
         }
         catch (Exception ex)
         {
@@ -146,11 +169,18 @@ public sealed class ScriptRunner
         return run;
     }
 
-    private async Task WatchAsync(ScriptRun run, Process p)
+    private async Task WatchAsync(ScriptRun run, Process p, string? input, TimeSpan? timeout)
     {
+        using var timer = timeout is { } limit ? new Timer(_ => { if (run.Running) { run.TimedOut = true; Stop(run); } }, null, limit, Timeout.InfiniteTimeSpan) : null;
         try
         {
-            var pumps = Task.WhenAll(Pump(p.StandardOutput.BaseStream, run), Pump(p.StandardError.BaseStream, run));
+            var pumps = Task.WhenAll(Pump(p.StandardOutput.BaseStream, run, false), Pump(p.StandardError.BaseStream, run, true));
+            try
+            {
+                if (input is not null) await p.StandardInput.BaseStream.WriteAsync(new UTF8Encoding(false).GetBytes(input)).ConfigureAwait(false);
+                p.StandardInput.Close(); // 脚本等键盘输入时直接得到结束，不会一直卡住
+            }
+            catch (IOException) { } // 命令没读输入就退出了，看退出码和输出就知道原因
             await p.WaitForExitAsync().ConfigureAwait(false);
             // 脚本可能留下还占着输出的子进程，最多再等 2 秒
             await Task.WhenAny(pumps, Task.Delay(2000)).ConfigureAwait(false);
@@ -172,13 +202,13 @@ public sealed class ScriptRunner
         Changed?.Invoke(run);
     }
 
-    private static async Task Pump(Stream s, ScriptRun run)
+    private static async Task Pump(Stream s, ScriptRun run, bool isError)
     {
         var buffer = new byte[4096];
         try
         {
             int n;
-            while ((n = await s.ReadAsync(buffer).ConfigureAwait(false)) > 0) run.Append(buffer.AsSpan(0, n));
+            while ((n = await s.ReadAsync(buffer).ConfigureAwait(false)) > 0) run.Append(buffer.AsSpan(0, n), isError);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
     }

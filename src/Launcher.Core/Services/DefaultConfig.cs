@@ -24,7 +24,7 @@ public static class DefaultConfig
     "api": { "enabled": true, "port": 51888 }
   },
   "aiProviders": [
-    { "id": "deepseek", "baseUrl": "https://api.deepseek.com/v1", "model": "deepseek-chat", "secretRef": "deepseek" }
+    { "id": "deepseek", "baseUrl": "https://api.deepseek.com", "model": "deepseek-flash", "secretRef": "deepseek" }
   ],
   "groups": [
     { "id": "home",   "name": "首页常用",   "icon": "Home24",

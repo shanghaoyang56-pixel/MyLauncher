@@ -27,6 +27,20 @@ public sealed class TaskItem
 
     public List<TaskStep> Steps { get; set; } = [];
 
+    // ---------- 人机协作计划 ----------
+
+    /// <summary>空表示普通任务；draft 是草稿，还不能执行；active 是用户确认过的计划。</summary>
+    public string? Plan { get; set; }
+
+    /// <summary>边界：不能碰什么、做到什么程度停。每次发给 AI 都会带上，接口不能改。</summary>
+    public string? Rules { get; set; }
+
+    /// <summary>命令行 AI 在哪个文件夹里工作。</summary>
+    public string? Folder { get; set; }
+
+    /// <summary>起草计划时 AI 提出的、要用户先决定的问题。确认计划后清空。</summary>
+    public List<string>? Questions { get; set; }
+
     public DateTime Created { get; set; }
     public DateTime? Completed { get; set; }
 
@@ -51,8 +65,44 @@ public sealed class TaskItem
 
 public sealed class TaskStep
 {
+    public string? Id { get; set; }
     public string Text { get; set; } = "";
+
+    /// <summary>计划里只有用户采用了结果，才会变成 true。</summary>
     public bool Done { get; set; }
+
+    /// <summary>具体要求，发给 AI 的内容。</summary>
+    public string? Ask { get; set; }
+
+    /// <summary>谁来做：空是用户自己，其他是 AI 的 id，见 <see cref="Assistant"/>。</summary>
+    public string? By { get; set; }
+
+    /// <summary>这一步允许命令行 AI 改文件。只能由用户在界面上打开。</summary>
+    public bool CanEdit { get; set; }
+
+    /// <summary>交上来的结果。有结果但没有 Done，就是在等用户决定。</summary>
+    public string? Result { get; set; }
+
+    /// <summary>用户退回时写的意见，重做时会带给 AI。</summary>
+    public string? Feedback { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WaitingForUser => !Done && !string.IsNullOrEmpty(Result) && Feedback is null;
+
+    public TaskStep Copy() => (TaskStep)MemberwiseClone();
+}
+
+public static class Plans
+{
+    public const string Draft = "draft";
+    public const string Active = "active";
+
+    /// <summary>按顺序做，当前步骤就是第一个没完成的。</summary>
+    public static TaskStep? Current(TaskItem t) => t.Steps.Find(s => !s.Done);
+
+    /// <summary>轮到用户了：草稿要确认、结果要审、这一步本来就是用户做，或者全做完了等验收。</summary>
+    public static bool NeedsUser(TaskItem t) =>
+        !t.IsDone && (t.Plan == Draft && t.Steps.Count > 0 || t.Plan == Active && (Current(t) is null or { WaitingForUser: true } or { By: null }));
 }
 
 public static class TaskStatuses

@@ -16,6 +16,7 @@ public partial class MainWindow
     private void OpenSheet(string title, double width, UIElement body, UIElement? footer = null)
     {
         _shownRun = null;
+        Toast.Visibility = Visibility.Collapsed; // 旧提示不要盖住新面板
         var close = Ui.IconButton("GhostButton", Icons.Close, 30, 16, "关闭", CloseSheet);
         var head = new DockPanel { Margin = new Thickness(20, 14, 12, 10), Children = { close.Dock(Dock.Right), Ui.Text(title, 15, Palette.Ink, bold: true) } };
         var panel = new DockPanel { Children = { head.Dock(Dock.Top) } };
@@ -114,41 +115,49 @@ public partial class MainWindow
         more.HorizontalAlignment = HorizontalAlignment.Left;
         more.Padding = new Thickness(7, 3, 7, 3);
 
-        void Save()
+        bool Save()
         {
             var due = QuickAddParser.ParseDate(date.Text, now);
-            if (due is null && date.Text.Trim().Length > 0) { ShowToast("日期看不懂，可以写 2026-12-25、12-25 或 明天", true); date.Focus(); return; }
+            if (due is null && date.Text.Trim().Length > 0) { ShowToast("日期看不懂，可以写 2026-12-25、12-25 或 明天", true); date.Focus(); return false; }
             var at = QuickAddParser.ParseTime(time.Text);
-            if (at is null && time.Text.Trim().Length > 0) { ShowToast("时间看不懂，可以写 15:00 或 下午3点", true); time.Focus(); return; }
-            if (string.IsNullOrWhiteSpace(title.Text)) { ShowToast("标题不能为空", true); title.Focus(); return; }
+            if (at is null && time.Text.Trim().Length > 0) { ShowToast("时间看不懂，可以写 15:00 或 下午3点", true); time.Focus(); return false; }
+            if (string.IsNullOrWhiteSpace(title.Text)) { ShowToast("标题不能为空", true); title.Focus(); return false; }
             _hub.Tasks.Update(t.Id, x =>
             {
                 x.Title = title.Text; x.Notes = notes.Text; x.Priority = priority; x.Status = status;
                 x.Due = due ?? (at is null ? null : Today); x.Time = at; x.Repeat = repeat.Length == 0 ? null : repeat;
                 x.Project = project.Text; x.Tags = tags.Text.Split([' ', ',', '，'], StringSplitOptions.RemoveEmptyEntries).ToList();
-                x.Steps = steps.Children.OfType<DockPanel>().Select(r => new TaskStep
+                if (t.Plan is null) x.Steps = steps.Children.OfType<DockPanel>().Select(r => new TaskStep
                     { Done = r.Children.OfType<CheckBox>().First().IsChecked == true, Text = r.Children.OfType<TextBox>().First().Text }).ToList();
             });
             CloseSheet();
+            return true;
         }
 
+        var together = Ui.Button("PaperButton", t.Plan is null ? "和 AI 一起做：拆成计划，每步由你把关" : "打开协作计划", () =>
+        {
+            if (!Save() || _hub.Tasks.Get(t.Id) is not { } saved) return;
+            if (saved.Plan is null) StartPlan(saved); else OpenPlan(saved.Id);
+        }).Margin(0, 0, 0, 14);
+        together.Foreground = Palette.Accent;
         var body = new StackPanel
         {
             Children =
             {
                 Ui.Field("标题", title),
+                together,
                 Ui.Field("状态", Ui.Chips("PaperChip", [(TaskStatuses.Todo, "未开始"), (TaskStatuses.Doing, "进行中"), (TaskStatuses.Done, "已完成")], status, v => status = v)),
                 Ui.Field("时间", new StackPanel { Children = { when, quick } }),
                 Ui.Field("优先级", Ui.Chips("PaperChip", [(0, "无"), (1, "低"), (2, "中"), (3, "高")], priority, v => priority = v)),
                 Ui.Field("重复", Ui.Chips("PaperChip", [("", "不重复"), ("daily", "每天"), ("workdays", "工作日"), ("weekly", "每周"), ("monthly", "每月")], repeat, v => repeat = v)),
-                Ui.Field("步骤", new StackPanel { Children = { steps, more } }),
+                t.Plan is null ? Ui.Field("步骤", new StackPanel { Children = { steps, more } }) : new StackPanel(),
                 Ui.Field("项目", project),
                 Ui.Field("标签", tags),
                 Ui.Field("备注", notes),
             },
         };
         title.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Save(); } };
-        OpenSheet("编辑任务", 360, Scroll(body), Footer("保存", Save, () => { CloseSheet(); DeleteTask(t); }));
+        OpenSheet("编辑任务", 360, Scroll(body), Footer("保存", () => Save(), () => { CloseSheet(); DeleteTask(t); }));
         FocusLater(title);
     }
 
@@ -259,6 +268,8 @@ public partial class MainWindow
         {
             if (_shownRun is not { } r) return;
             if (r.Running) ScriptRunner.Stop(r);
+            else if (r.ItemId.StartsWith(PlanService.RunPrefix)) CloseSheet(); // 重新运行在计划页里点
+            else if (r.ItemId.StartsWith("changes:")) CloseSheet();
             else if (_hub.FindItem(r.ItemId) is { } item) OpenRunSheet(_hub.Scripts.Start(item));
         };
         var copy = Ui.Button("GhostButton", "复制输出", () => { Copy(text.Text); ShowToast("已复制"); });
@@ -278,7 +289,7 @@ public partial class MainWindow
             : r.Stopped ? "已停止"
             : r.ExitCode == 0 ? $"完成，用时 {took.TotalSeconds:0.0} 秒" : $"失败，退出码 {r.ExitCode}";
         _runStatus.Foreground = !r.Running && !r.Stopped && r.ExitCode != 0 ? Palette.Danger : Palette.InkDim;
-        _runButton!.Content = r.Running ? "停止" : "再运行一次";
+        _runButton!.Content = r.Running ? "停止" : r.ItemId.StartsWith(PlanService.RunPrefix) ? "回到计划" : "再运行一次";
         if (r.Version == _runVersion) return;
         _runVersion = r.Version;
         _runText.Text = r.Output();
@@ -392,6 +403,44 @@ public partial class MainWindow
         var newToken = Ui.Button("GhostButton", "换一个令牌", () => { api.ResetToken(); ShowToast("已换新令牌，旧的不能再用，接入过的 AI 要重新配置"); }).Margin(-8, 6);
         newToken.HorizontalAlignment = HorizontalAlignment.Left;
 
+        // 规划用的 AI
+        var dir = _hub.ConfigFile.DataDirectory;
+        var provider = _hub.Config.AiProviders.FirstOrDefault() ?? new AiProvider();
+        var hasKey = Secrets.Exists(dir, provider.SecretRef);
+        var baseUrl = Ui.Input("PaperInput", "https://api.deepseek.com", provider.BaseUrl);
+        var model = Ui.Input("PaperInput", "模型名", provider.Model);
+        var secret = new PasswordBox { Height = 30, Padding = new Thickness(6, 0, 6, 0), VerticalContentAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Palette.Ink };
+        var secretBox = new Border { Child = secret, Background = Brushes.White, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
+        var aiNote = Note(hasKey ? "密钥已保存。重新填写会覆盖。" : "没有密钥也能用：在计划页点“用网页 AI 起草”。");
+        Button? test = null;
+        test = Ui.Button("PaperButton", "保存并测试", async () =>
+        {
+            var p = new AiProvider { Id = provider.Id, BaseUrl = baseUrl.Text.Trim(), Model = model.Text.Trim(), SecretRef = provider.SecretRef };
+            // 换了地址却没重新填密钥时不发送，避免把旧密钥交给别的服务
+            if (hasKey && secret.Password.Length == 0 && p.BaseUrl != provider.BaseUrl) { aiNote.Text = "接口地址变了，请重新填写密钥。"; return; }
+            test!.IsEnabled = false;
+            aiNote.Text = "正在测试…";
+            try
+            {
+                if (secret.Password.Length > 0) Secrets.Save(dir, p.SecretRef, secret.Password);
+                _hub.UpdateConfig(c => { if (c.AiProviders.Count == 0) c.AiProviders.Add(p); else c.AiProviders[0] = p; });
+                (provider, hasKey) = (p, Secrets.Exists(dir, p.SecretRef));
+                await ChatClient.AskAsync(p, Secrets.Load(dir, p.SecretRef), "只回复：好");
+                aiNote.Text = "可以用了。";
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or ConfigException or System.Security.Cryptography.CryptographicException or UnauthorizedAccessException) { aiNote.Text = ex.Message; }
+            finally { test.IsEnabled = true; }
+        });
+        test.HorizontalAlignment = HorizontalAlignment.Left;
+        var planner = new StackPanel
+        {
+            Children =
+            {
+                Ui.Field("起草计划用的 AI：接口地址，兼容 OpenAI 格式就行", baseUrl), Ui.Field("模型", model),
+                Ui.Text("API 密钥，加密保存在本机", 12, Palette.InkDim).Margin(0, 0, 0, 5), secretBox, aiNote, test.Margin(0, 8, 0, 16),
+            },
+        };
+
         // 其他
         var autostart = new CheckBox { Style = Ui.Style("PaperCheck"), Content = "开机自动启动", IsChecked = Autostart.Enabled };
         autostart.Click += (_, _) => { if (!Autostart.Set(autostart.IsChecked == true)) ShowToast("没能写入开机启动项", true); };
@@ -408,6 +457,7 @@ public partial class MainWindow
                 Ui.Field("窗口大小", size), Ui.Field("图标大小", iconSize),
                 Ui.Field("背景", new StackPanel { Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { pick, reset } }, scene } }),
                 Ui.Field("背景暗度，图片太亮时调高", dim),
+                planner,
                 Ui.Field("AI 接口", new StackPanel { Children = { apiOn, apiNote, new WrapPanel { Margin = new Thickness(0, 9, 0, 0), Children = { copyCommand, copyToken } }, newToken } }),
                 Ui.Field("启动和收起", new StackPanel { Children = { autostart, blur, Note($"{s.Hotkeys.TogglePanel} 呼出或收起，热键和分区在 config.json 里改，保存后自动生效。") } }),
                 Ui.Field("数据", new StackPanel { Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { config, folder } }, Note($"现在占用内存 {me.WorkingSet64 / 1048576.0:0} MB，收起 20 秒后会释放界面。") } }),

@@ -170,7 +170,7 @@ public partial class App : Application
 
     // ---------- 通知 ----------
 
-    private void Balloon(string title, string text, bool isError = false, Action? click = null)
+    public void Balloon(string title, string text, bool isError = false, Action? click = null)
     {
         _onBalloon = click ?? (() => ShowPanel());
         _tray.ShowBalloon(title, text, isError);
@@ -187,6 +187,14 @@ public partial class App : Application
 
     private void OnScriptChanged(ScriptRun run)
     {
+        if (run.ItemId.StartsWith(PlanService.RunPrefix))
+        {
+            var taskId = run.ItemId[PlanService.RunPrefix.Length..].Split(':')[0];
+            if (_window is { IsVisible: true } open) { open.RefreshRunSheet(); open.RefreshTasks(); }
+            else if (!run.Running && !run.Stopped)
+                Balloon(run.ExitCode == 0 ? "有一步等你决定" : "AI 运行失败", run.Name, run.ExitCode != 0, click: () => { ShowPanel("tasks"); _window?.OpenPlan(taskId); });
+            return;
+        }
         if (_window is { IsVisible: true } w) w.RefreshRunSheet();
         else if (!run.Running && !run.Stopped) // 面板收起后跑完的，弹通知告诉结果
             Balloon(run.ExitCode == 0 ? $"{run.Name} 跑完了" : $"{run.Name} 失败，退出码 {run.ExitCode}", LastLine(run.Output()), run.ExitCode != 0);

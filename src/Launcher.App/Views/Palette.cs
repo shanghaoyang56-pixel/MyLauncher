@@ -68,6 +68,10 @@ public static class Icons
     public const string Search = "M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z M16.2 16.2l4.3 4.3";
     public const string Tasks = "M4 6.5l1.5 1.5 3-3 M4 16.5l1.5 1.5 3-3 M12 7h8 M12 17h8";
     public const string Settings = "M4 7h9 M17 7h3 M13 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z M4 17h3 M11 17h9 M7 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z";
+    public const string Back = "M15 5l-7 7 7 7";
+    public const string Up = "M6 14.5l6-6 6 6";
+    public const string Down = "M6 9.5l6 6 6-6";
+    public const string Edit = "M4.5 19.5l1-4.5 10-10 3.5 3.5-10 10z M13.5 7l3.5 3.5";
     public const string Script = "M5 7l5 5-5 5 M12.5 17.5h6.5";
 
     public static string ForGroup(string id) => id.ToLowerInvariant() switch

@@ -28,6 +28,7 @@ public partial class MainWindow : Window
         _icons = app.IconFiles;
         InitializeComponent();
         _page = page ?? "";
+        if (_page.StartsWith(PlanPrefix)) (_page, _planId) = (TasksPage, _page[PlanPrefix.Length..]);
 
         SourceInitialized += (_, _) =>
         {
@@ -45,7 +46,7 @@ public partial class MainWindow : Window
         Refresh();
     }
 
-    public string CurrentPage => _page;
+    public string CurrentPage => _planId is null || _page != TasksPage ? _page : PlanPrefix + _planId;
 
     // ---------- 显示和位置 ----------
 
@@ -121,13 +122,14 @@ public partial class MainWindow : Window
         var tasks = _page == TasksPage;
         GridScroll.Visibility = tasks ? Visibility.Collapsed : Visibility.Visible;
         TaskPage.Visibility = tasks ? Visibility.Visible : Visibility.Collapsed;
-        if (tasks) { Tiles.Children.Clear(); BuildTaskPage(); }
+        if (tasks) { Tiles.Children.Clear(); if (_planId is null) BuildTaskPage(); else BuildPlanPage(); }
         else { TaskPage.Children.Clear(); RefreshTiles(); }
     }
 
     public void GoTo(string page)
     {
         _page = page;
+        _planId = null;
         RefreshRail();
         RefreshPage();
         GridScroll.ScrollToTop();

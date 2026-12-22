@@ -1,6 +1,6 @@
 # MyLauncher
 
-自用的 Windows 个人工作台。按 **Alt+Q** 在屏幕正中弹出一个小窗：打开程序和网站、管理任务、运行脚本，并且给 AI 留了本机接口。
+自用的 Windows 个人工作台。按 **Alt+Q** 在屏幕正中弹出一个小窗：打开程序和网站、管理任务、运行脚本，和不同的 AI 分工做事，并且给 AI 留了本机接口。
 
 纯原生 WPF 程序，不含浏览器内核，平时只在托盘里待着。
 
@@ -24,12 +24,55 @@
 - 状态、优先级、子步骤、备注、按项目筛选；重复任务完成后自动排下一次
 - 删除的任务保留 30 天
 
+**和 AI 一起做**：见下面单独一节
+
 **脚本和命令**
 - 把 ps1、bat、cmd、py、js 或一行命令做成图标，点一下在后台运行，看输出、停止、再运行
 - 收起窗口后跑完会弹通知
 
 **背景**
 - 设置里选任意图片，或用内置的远山（跟随时间变色，也可以固定一个时段），暗度可调
+
+## 和 AI 一起做：你定方向，AI 执行
+
+![协作计划](docs/plan.png)
+
+打开一个任务，点“和 AI 一起做”，它就变成一份计划：
+
+1. **写边界**：不能碰什么、做到什么程度停、哪些事必须问你。每一步都会发给 AI。
+2. **起草**：让轻量 AI 起草，或者复制提示词给任意网页 AI、再把回答粘贴成计划，也可以自己一步步加。拿不准的事 AI 会列成问题，由你先定。
+3. **确认**：改顺序、换执行人、删步骤，满意了点“确认计划”。没确认的计划不能执行。
+4. **逐步执行**：每一步由你自己、网页 AI 或命令行 AI 来做，结果都要你看过。可以直接修改后采用，也可以写意见退回重做。采用过的结论会自动带给后面的步骤。
+5. **验收**：全部做完后由你点“完成任务”。
+
+| 谁来做 | 怎么做 |
+| --- | --- |
+| 我 | 做完写下结论 |
+| 网页 AI（DeepSeek、ChatGPT、Claude、Gemini、Kimi、豆包） | 点一下复制提示词并打开网页，拿到回答后点“粘贴它的回答” |
+| 命令行 AI（Claude Code、Codex） | 点一下在后台运行，跑完通知你；也可以“在终端里做”，全程自己把关 |
+
+**AI 做不到的事**
+- 确认计划、采用结果、完成任务、改边界，都只能在界面上由你操作，接口会拒绝
+- 命令行 AI 默认只读运行；要改文件，得由你在那一步打开开关，AI 起草时不能自己打开
+- 一次只跑一个命令行 AI，超过 30 分钟自动停止
+
+只读和改文件靠命令行工具自己的权限参数控制：Claude Code 用 `--permission-mode` 和 `--disallowedTools`，Codex 用 `--sandbox`。其他边界（比如“不加新依赖”）写在提示词里，AI 有可能没遵守，所以改过文件的步骤可以点“看文件改动”检查。如果你在 Claude Code 自己的设置里放行过某些命令，只读运行时它们仍然能执行。
+
+**设置**
+- 起草计划用的 AI 在设置里填，兼容 OpenAI 格式就行，默认 DeepSeek 的 `deepseek-flash`；本机模型可以填 `http://localhost:…`，不用密钥
+- 密钥用 Windows 的 DPAPI 加密，存在 `secrets\`，不写进 config.json
+- 命令行 AI 要先自己安装并登录好
+- 想加别的 AI，或者改内置 AI 的命令，在 config.json 里写 `assistants`，id 相同就覆盖内置的：
+
+```jsonc
+"assistants": [
+  { "id": "yuanbao", "name": "元宝", "url": "https://yuanbao.tencent.com" },
+  { "id": "my-cli", "name": "我的 CLI",
+    "command": "mycli --read-only",      // 提示词从标准输入传入，回答从标准输出读
+    "editCommand": "mycli --write",      // 不写就不能改文件
+    "terminal": "mycli" }
+]
+```
 
 ## 编译和运行
 
@@ -67,11 +110,14 @@ claude mcp add --scope user --transport http mylauncher http://127.0.0.1:51888/m
 | --- | --- | --- |
 | `GET /api` | 列出全部接口 | |
 | `GET /api/summary` | 今天的概况：逾期、今天、接下来、本周完成数、正在跑的脚本 | `get_summary` |
-| `GET /api/tasks?view=&project=&q=` | 查任务，view：today / upcoming / open / done / all / deleted | `list_tasks` |
+| `GET /api/tasks?view=&project=&q=` | 查任务，view：today / waiting（等你决定）/ upcoming / open / done / all / deleted | `list_tasks` |
 | `POST /api/tasks` | 新增，传 `{"quick":"明天 交周报 #工作"}` 或分字段 | `add_task` |
 | `PATCH /api/tasks/{id}` | 修改，只传要改的字段 | `update_task` |
 | `POST /api/tasks/{id}/complete` | 完成 | `complete_task` |
 | `DELETE /api/tasks/{id}`、`POST /api/tasks/{id}/restore` | 删除、恢复 | `delete_task`、`restore_task` |
+| `POST /api/tasks/{id}/plan` | 提交计划草稿，等用户确认，`{"steps":[{"text","ask","by"}],"questions":[]}` | `propose_plan` |
+| `GET /api/tasks/{id}/step` | 领取当前步骤，含边界和前面的结论 | `get_step` |
+| `POST /api/tasks/{id}/step` | 交结果，等用户决定，`{"step","result"}` | `submit_step` |
 | `GET /api/items?q=&group=` | 列出快捷方式和脚本 | `list_items` |
 | `POST /api/items` | 新增网址，`{"url","name","group"}` | `add_url` |
 | `POST /api/items/{id}/launch` | 打开快捷方式 | `launch_item` |
@@ -91,6 +137,7 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 
 - AI 只能打开已经在启动器里的条目，不能传任意路径或命令
 - 脚本默认不给 AI 运行，要右键“编辑”，勾上“允许 AI 运行”
+- 有协作计划的任务，AI 只能改日期、优先级这类安排，不能改内容、边界，也不能完成或删除
 - AI 只能新增网址，不能新增程序或脚本
 - 网页发来的请求一律拒绝；怀疑令牌泄露时在设置里换一个，或直接关掉接口
 
@@ -136,7 +183,8 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 | 数据 | 位置（`%APPDATA%\MyLauncher\` 下） |
 | --- | --- |
 | 快捷方式、分区、设置 | `config.json` |
-| 任务 | `tasks.json` |
+| 任务和计划 | `tasks.json` |
+| 加密后的 API 密钥 | `secrets\` |
 | 纪念日 | `widgets.json` |
 | 背景图 | `wallpapers\` |
 | 图标缓存 | `cache\icons\` |
@@ -150,7 +198,9 @@ src/Launcher.Core/        不依赖界面，可单独测试
   Services/LauncherHub      界面和接口共用的入口
   Services/TaskStore        任务存取、重复、提醒
   Services/QuickAddParser   一句话录入
-  Services/ScriptRunner     运行脚本
+  Services/ScriptRunner     运行脚本和命令行 AI
+  Services/PlanService      协作计划：提示词、执行、只有用户能做的决定
+  Services/ChatClient       调用起草计划的模型
   Services/ApiServer, ApiTools, MiniHttpServer   HTTP 和 MCP 接口
 src/Launcher.App/         WPF 界面
   App.xaml.cs               托盘、热键、提醒、窗口的创建和释放

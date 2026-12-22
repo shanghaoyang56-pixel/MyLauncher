@@ -115,6 +115,8 @@ public sealed class ConfigService
         config.Groups ??= [];
         config.Items ??= [];
         config.AiProviders ??= [];
+        // 旧版默认配置里的 DeepSeek 模型名已经换了
+        foreach (var p in config.AiProviders.Where(p => p is { Id: "deepseek", Model: "deepseek-chat" })) p.Model = new AiProvider().Model;
 
         if (config.Settings.Columns is < 1 or > 20)
         {

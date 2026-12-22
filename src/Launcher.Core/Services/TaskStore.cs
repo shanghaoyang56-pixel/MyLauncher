@@ -79,7 +79,7 @@ public sealed class TaskStore
         lock (_gate) return Find(id) is { } t ? Clone(t) : null;
     }
 
-    /// <summary>view：today（含逾期和进行中）/ upcoming / open / done / all / deleted</summary>
+    /// <summary>view：today（含逾期和进行中）/ waiting（等用户决定）/ upcoming / open / done / all / deleted</summary>
     public IReadOnlyList<TaskItem> Query(string? view = "open", string? project = null, string? text = null)
     {
         var now = _now();
@@ -92,6 +92,7 @@ public sealed class TaskStore
                 "today" => q.Where(t => !t.IsDone && (t.Due <= today || t.Status == TaskStatuses.Doing)),
                 "upcoming" => q.Where(t => !t.IsDone && t.Due > today),
                 "done" => q.Where(t => t.IsDone),
+                "waiting" => q.Where(Plans.NeedsUser),
                 "all" or "deleted" => q,
                 _ => q.Where(t => !t.IsDone),
             };
@@ -166,7 +167,7 @@ public sealed class TaskStore
                     next.Completed = next.Reminded = null;
                     next.Created = _now();
                     next.Due = TaskRepeats.Next(repeat, copy.Due ?? today, today);
-                    foreach (var s in next.Steps) s.Done = false;
+                    foreach (var s in next.Steps) { s.Done = false; s.Result = s.Feedback = null; }
                     _tasks.Add(next);
                     copy.Repeat = null; // 重复规则交给下一条，取消完成时不会重复生成
                 }
@@ -226,6 +227,16 @@ public sealed class TaskStore
         if (t.Due is null) t.Time = null;
         t.Tags = t.Tags.Select(x => x.Trim().TrimStart('@')).Where(x => x.Length > 0).Distinct().ToList();
         t.Steps = t.Steps.Where(s => !string.IsNullOrWhiteSpace(s.Text)).ToList();
+        t.Rules = Trim(t.Rules);
+        t.Folder = Trim(t.Folder)?.Trim('"');
+        if (t.Plan is not (Plans.Draft or Plans.Active)) t.Plan = null;
+        if (t.Plan != Plans.Draft || t.Questions is { Count: 0 }) t.Questions = null;
+        foreach (var s in t.Steps)
+        {
+            s.Text = s.Text.Trim();
+            s.Ask = Trim(s.Ask); s.By = Trim(s.By); s.Result = Trim(s.Result); s.Feedback = Trim(s.Feedback);
+            if (string.IsNullOrEmpty(s.Id) || t.Steps.Any(o => !ReferenceEquals(o, s) && o.Id == s.Id)) s.Id = "s" + Guid.NewGuid().ToString("N")[..6];
+        }
     }
 
     private void Save() =>
@@ -241,7 +252,8 @@ public sealed class TaskStore
     {
         Id = t.Id, Title = t.Title, Notes = t.Notes, Status = t.Status, Priority = t.Priority, Project = t.Project,
         Tags = [.. t.Tags], Due = t.Due, Time = t.Time, Repeat = t.Repeat,
-        Steps = t.Steps.Select(s => new TaskStep { Text = s.Text, Done = s.Done }).ToList(),
+        Steps = t.Steps.Select(s => s.Copy()).ToList(),
+        Plan = t.Plan, Rules = t.Rules, Folder = t.Folder, Questions = t.Questions?.ToList(),
         Created = t.Created, Completed = t.Completed, Deleted = t.Deleted, Reminded = t.Reminded, Source = t.Source,
     };
 

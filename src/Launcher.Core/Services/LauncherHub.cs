@@ -16,6 +16,7 @@ public sealed class LauncherHub
     public ScriptRunner Scripts { get; }
     public WidgetStore Widgets { get; }
     public LaunchService Launcher { get; }
+    public PlanService Plans { get; }
 
     public LauncherConfig Config => _config;
 
@@ -32,6 +33,7 @@ public sealed class LauncherHub
         Widgets = new WidgetStore(configFile.DataDirectory);
         Scripts = new ScriptRunner();
         Launcher = launcher ?? new LaunchService();
+        Plans = new PlanService(this);
     }
 
     // ---------- 配置 ----------

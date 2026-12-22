@@ -240,7 +240,7 @@ public partial class MainWindow
         foreach (var item in _hub.Config.Items.Select(i => (i, s: Score(i, q))).Where(x => x.s > 0).OrderByDescending(x => x.s).Take(6).Select(x => x.i))
             AddResult(IconFor(item, 28), item.Name, _hub.Config.Groups.FirstOrDefault(g => g.Id == item.Group)?.Name ?? "", ctrl => Open(item, ctrl && item.Type == ItemTypes.App));
         foreach (var task in _hub.Tasks.Query("open", text: q).Take(3))
-            AddResult(Badge(Icons.Tasks), task.Title, Meta(task), _ => OpenTaskSheet(task));
+            AddResult(Badge(Icons.Tasks), task.Title, Meta(task), _ => { if (task.Plan is null) OpenTaskSheet(task); else OpenPlan(task.Id); });
         var url = SearchUrlBuilder.Build(q, _hub.Config.Settings.SearchEngine)!;
         var isUrl = !url.EndsWith(Uri.EscapeDataString(q), StringComparison.Ordinal);
         var engine = Engines.FirstOrDefault(e => e.Id == _hub.Config.Settings.SearchEngine, Engines[0]).Name;

@@ -9,8 +9,11 @@ public sealed class LauncherConfig
     public int Version { get; set; } = 1;
     public LauncherSettings Settings { get; set; } = new();
 
-    /// <summary>AI 服务配置，第四步才用到；第一版原样保留。</summary>
-    public List<JsonElement> AiProviders { get; set; } = [];
+    /// <summary>起草计划用的 AI，只用第一项。</summary>
+    public List<AiProvider> AiProviders { get; set; } = [];
+
+    /// <summary>自己加的 AI；内置的见 <see cref="Assistant.BuiltIn"/>。</summary>
+    public List<Assistant>? Assistants { get; set; }
 
     public List<Group> Groups { get; set; } = [];
     public List<Item> Items { get; set; } = [];

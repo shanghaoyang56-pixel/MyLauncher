@@ -129,6 +129,9 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
             "DELETE api/tasks/{id}" => "delete_task",
             "POST api/tasks/{id}/complete" => "complete_task",
             "POST api/tasks/{id}/restore" => "restore_task",
+            "POST api/tasks/{id}/plan" => "propose_plan",
+            "GET api/tasks/{id}/step" => "get_step",
+            "POST api/tasks/{id}/step" => "submit_step",
             "GET api/items" => "list_items",
             "POST api/items" => "add_url",
             "POST api/items/{id}/launch" => "launch_item",
@@ -147,6 +150,7 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
         ["endpoints"] = new JsonArray(
             "GET /api/summary", "GET /api/tasks?view=today|upcoming|open|done|all|deleted&project=&q=", "POST /api/tasks {quick} 或 {title,due,time,...}",
             "PATCH /api/tasks/{id}", "DELETE /api/tasks/{id}", "POST /api/tasks/{id}/complete", "POST /api/tasks/{id}/restore",
+            "POST /api/tasks/{id}/plan {steps,questions}", "GET /api/tasks/{id}/step", "POST /api/tasks/{id}/step {step,result}",
             "GET /api/items?q=", "POST /api/items {url,name,group}", "POST /api/items/{id}/launch",
             "POST /api/items/{id}/run?wait=20", "GET /api/runs/{id}", "POST /api/notify {title,text}"),
     };
@@ -180,8 +184,8 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
                 {
                     ["protocolVersion"] = asked is "2024-11-05" or "2025-03-26" or "2025-06-18" ? asked : "2025-06-18",
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
-                    ["serverInfo"] = new JsonObject { ["name"] = "mylauncher", ["version"] = "0.2.0" },
-                    ["instructions"] = "用户的 Windows 个人工作台：管理任务、打开快捷方式、运行用户允许的脚本。任务标题用中文，日期按用户本机时间。",
+                    ["serverInfo"] = new JsonObject { ["name"] = "mylauncher", ["version"] = "0.3.0" },
+                    ["instructions"] = "用户的 Windows 个人工作台：管理任务、打开快捷方式、运行用户允许的脚本，按用户确认过的计划领步骤、交结果。计划和边界由用户决定。任务标题用中文，日期按用户本机时间。",
                 });
             case "ping": return Rpc(id, new JsonObject());
             case "tools/list":
