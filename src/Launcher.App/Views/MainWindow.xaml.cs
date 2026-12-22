@@ -1,0 +1,255 @@
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Launcher.App.Interop;
+using Launcher.App.Services;
+
+namespace Launcher.App.Views;
+
+/// <summary>
+/// 工作台小窗。呼出时创建，收起一会儿后由 App 整个关掉释放内存，所以这里不保存任何重要状态。
+/// 按内容拆成几个文件：Items（图标和搜索）、Tasks（任务）、Sheets（右侧面板）。
+/// </summary>
+public partial class MainWindow : Window
+{
+    private readonly App _app;
+    private readonly LauncherHub _hub;
+    private readonly IconService _icons;
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _toastTimer = new();
+    private string _page = "";              // 当前分区 id，任务页是 TasksPage
+    private string? _wallpaperShown;
+    private int _modalDepth;
+    private const string TasksPage = "\0tasks";
+
+    public MainWindow(App app, string? page)
+    {
+        _app = app;
+        _hub = app.Hub;
+        _icons = app.IconFiles;
+        InitializeComponent();
+        _page = page ?? "";
+
+        SourceInitialized += (_, _) =>
+        {
+            // Windows 11 上让无边框窗口也有系统圆角（Windows 10 不支持，会是直角）
+            var round = NativeMethods.DWMWCP_ROUND;
+            try { _ = NativeMethods.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int)); }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        };
+        _clock.Tick += (_, _) => Tick();
+        _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
+        Deactivated += (_, _) => { if (_modalDepth == 0 && _hub.Config.Settings.HideOnBlur && IsVisible) _app.HidePanel(); };
+        Anniversary.Click += (_, _) => OpenAnniversarySheet();
+        Scrim.MouseLeftButtonDown += (_, _) => CloseSheet();
+        SetUpItems();
+        Refresh();
+    }
+
+    public string CurrentPage => _page;
+
+    // ---------- 显示和位置 ----------
+
+    public void ShowPanel()
+    {
+        ApplyGeometry();
+        Show();
+        Activate();
+        NativeMethods.SetForegroundWindow(new WindowInteropHelper(this).Handle);
+        Tick();
+        _clock.Start();
+        RefreshTasks(); // 日期可能变了
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    public void OnHidden()
+    {
+        _clock.Stop();
+        CloseSheet();
+        SearchBox.Clear();
+        Toast.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>按设置里的宽高，放到鼠标所在显示器工作区正中（略偏上）。</summary>
+    public void ApplyGeometry()
+    {
+        var s = _hub.Config.Settings;
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+        NativeMethods.GetCursorPos(out var cursor);
+        var monitor = NativeMethods.MonitorFromPoint(cursor, NativeMethods.MONITOR_DEFAULTTONEAREST);
+        var info = new NativeMethods.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.MONITORINFO>() };
+        if (!NativeMethods.GetMonitorInfo(monitor, ref info)) return;
+        var scale = 1.0;
+        try { if (NativeMethods.GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 && dpi > 0) scale = dpi / 96.0; }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+
+        var area = info.rcWork;
+        int areaW = area.Right - area.Left, areaH = area.Bottom - area.Top;
+        var w = (int)Math.Min(s.WindowWidth * scale, areaW - 32);
+        var h = (int)Math.Min(s.WindowHeight * scale, areaH - 32);
+        NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, area.Left + (areaW - w) / 2, area.Top + (int)((areaH - h) * 0.42), w, h, 0);
+    }
+
+    private double PixelScale => PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? VisualTreeHelper.GetDpi(this).DpiScaleX;
+
+    /// <summary>打开系统对话框期间不要因为失去焦点就收起。</summary>
+    private T RunModal<T>(Func<T> show)
+    {
+        _modalDepth++;
+        try { return show(); }
+        finally { _modalDepth--; Activate(); }
+    }
+
+    // ---------- 刷新 ----------
+
+    /// <summary>配置变了，全部重画。</summary>
+    public void Refresh()
+    {
+        var c = _hub.Config;
+        if (_page != TasksPage && c.Groups.All(g => g.Id != _page)) _page = c.Groups.FirstOrDefault()?.Id ?? TasksPage;
+        RefreshBackground();
+        RefreshRail();
+        RefreshAnniversary();
+        RefreshSearchBar();
+        RefreshPage();
+        RefreshTasks();
+        Tick();
+    }
+
+    private void RefreshPage()
+    {
+        var tasks = _page == TasksPage;
+        GridScroll.Visibility = tasks ? Visibility.Collapsed : Visibility.Visible;
+        TaskPage.Visibility = tasks ? Visibility.Visible : Visibility.Collapsed;
+        if (tasks) { Tiles.Children.Clear(); BuildTaskPage(); }
+        else { TaskPage.Children.Clear(); RefreshTiles(); }
+    }
+
+    public void GoTo(string page)
+    {
+        _page = page;
+        RefreshRail();
+        RefreshPage();
+        GridScroll.ScrollToTop();
+    }
+
+    public void GoToTasks() => GoTo(TasksPage);
+
+    private void RefreshRail()
+    {
+        Rail.Children.Clear();
+        RailBottom.Children.Clear();
+        var n = 0;
+        foreach (var g in _hub.Config.Groups)
+        {
+            n++;
+            Rail.Children.Add(RailButton(Icons.ForGroup(g.Id), n <= 9 ? $"{g.Name}  Ctrl+{n}" : g.Name, g.Id == _page, () => GoTo(g.Id)));
+        }
+        Rail.Children.Add(new System.Windows.Shapes.Rectangle { Height = 1, Fill = Palette.GlassHover, Margin = new Thickness(8, 6, 8, 12) });
+        Rail.Children.Add(RailButton(Icons.Tasks, "任务  Ctrl+0", _page == TasksPage, GoToTasks));
+        RailBottom.Children.Add(RailButton(Icons.Settings, "设置", false, OpenSettingsSheet));
+    }
+
+    private static Button RailButton(string icon, string tip, bool active, Action click)
+    {
+        var b = Ui.IconButton("GlassButton", icon, 40, 20, tip, click);
+        b.Margin = new Thickness(0, 0, 0, 6);
+        ToolTipService.SetPlacement(b, System.Windows.Controls.Primitives.PlacementMode.Right);
+        ToolTipService.SetInitialShowDelay(b, 150);
+        if (active) { b.Background = Palette.Active; b.Foreground = Palette.Accent; } // 直接设的值优先于悬停样式
+        return b;
+    }
+
+    private void RefreshBackground()
+    {
+        var s = _hub.Config.Settings;
+        Dim.Opacity = s.WallpaperDim;
+        Scene.Phase = s.Scene == "auto" ? Scenery.PhaseAt(DateTime.Now) : s.Scene;
+
+        var path = Wallpapers.Resolve(_hub.ConfigFile.DataDirectory, s.Wallpaper);
+        var key = path is null ? null : $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}|{s.WindowWidth}x{s.WindowHeight}";
+        if (key == _wallpaperShown) return;
+        _wallpaperShown = key;
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        Wallpaper.Source = path is null ? null : Wallpapers.Load(path, (int)(s.WindowWidth * scale), (int)(s.WindowHeight * scale));
+        var ok = Wallpaper.Source is not null;
+        Wallpaper.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
+        Scene.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
+        if (!ok && !string.IsNullOrWhiteSpace(s.Wallpaper)) ShowToast("背景图片打不开，先用内置的远山", true);
+    }
+
+    private static readonly System.Globalization.CultureInfo Zh = System.Globalization.CultureInfo.GetCultureInfo("zh-CN");
+
+    private void Tick()
+    {
+        var now = DateTime.Now;
+        var time = now.ToString("HH:mm");
+        if (ClockTime.Text != time)
+        {
+            ClockTime.Text = time;
+            ClockDate.Text = now.ToString("M月d日 dddd", Zh);
+            if (_hub.Config.Settings.Scene == "auto") Scene.Phase = Scenery.PhaseAt(now);
+        }
+        RefreshRunSheet();
+    }
+
+    // ---------- 提示 ----------
+
+    public void ShowToast(string message, bool error = false, (string Text, Action Run)? action = null)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var t = Ui.Text(message, 12.5, error ? Palette.Late : Palette.Text);
+        t.TextWrapping = TextWrapping.Wrap;
+        t.MaxWidth = Math.Max(200, Width - 220);
+        row.Children.Add(t);
+        if (action is { } a)
+        {
+            var b = Ui.Button("GlassButton", a.Text, () => { Toast.Visibility = Visibility.Collapsed; a.Run(); }).Margin(12);
+            b.Padding = new Thickness(8, 2, 8, 2);
+            b.Foreground = Palette.Priority[2];
+            row.Children.Add(b);
+        }
+        Toast.Child = row;
+        Toast.Visibility = Visibility.Visible;
+        _toastTimer.Stop();
+        _toastTimer.Interval = TimeSpan.FromSeconds(error || action is not null ? 6 : 2.5);
+        _toastTimer.Start();
+    }
+
+    // ---------- 键盘 ----------
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Handled) return;
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            if (SheetLayer.Visibility == Visibility.Visible) CloseSheet();
+            else if (SearchBox.Text.Length > 0) SearchBox.Clear();
+            else _app.HidePanel();
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D0 and <= Key.D9)
+        {
+            var n = e.Key - Key.D0;
+            if (n == 0) GoToTasks();
+            else if (n <= _hub.Config.Groups.Count) GoTo(_hub.Config.Groups[n - 1].Id);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>没在输入框里时直接打字就跳到搜索框。</summary>
+    protected override void OnPreviewTextInput(TextCompositionEventArgs e)
+    {
+        if (Keyboard.FocusedElement is not TextBox && SheetLayer.Visibility != Visibility.Visible &&
+            e.Text.Length > 0 && !char.IsControl(e.Text[0]) && e.Text != " ")
+        {
+            SearchBox.Focus();
+            SearchBox.Text += e.Text;
+            SearchBox.CaretIndex = SearchBox.Text.Length;
+            e.Handled = true;
+        }
+        base.OnPreviewTextInput(e);
+    }
+}

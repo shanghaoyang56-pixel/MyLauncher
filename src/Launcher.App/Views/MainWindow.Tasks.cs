@@ -1,0 +1,229 @@
+namespace Launcher.App.Views;
+
+/// <summary>左边的“待办”卡片和右边的任务页。</summary>
+public partial class MainWindow
+{
+    private string _taskView = "today";
+    private string? _taskProject;
+    private StackPanel? _taskList;
+    private StackPanel? _todayList;
+    private TextBlock? _todayCount;
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    /// <summary>任务有变化时刷新。输入框保持不动，不会打断正在输入的内容。</summary>
+    public void RefreshTasks()
+    {
+        RefreshTodayCard();
+        if (_page == TasksPage) BuildTaskPage();
+    }
+
+    // ---------- 左边卡片：逾期、今天、进行中，然后是没定日期的 ----------
+
+    private void RefreshTodayCard()
+    {
+        if (_todayList is null)
+        {
+            _todayCount = Ui.Text("", 12, Palette.TextDim);
+            var head = Ui.Button("RowButton", new DockPanel { Children = { _todayCount.Dock(Dock.Right), Ui.Text("待办", 13, bold: true) } }, GoToTasks, "打开任务页");
+            head.Padding = new Thickness(8, 4, 8, 4);
+            _todayList = new StackPanel();
+            var input = QuickInput("记一条，回车保存");
+            TodayCard.Child = new DockPanel
+            {
+                Children = { head.Dock(Dock.Top), input.Margin(2, 6, 2).Dock(Dock.Bottom), new ScrollViewer { Content = _todayList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } },
+            };
+        }
+        var tasks = _hub.Tasks.Query("today").Concat(_hub.Tasks.Query("open").Where(t => t.Due is null && t.Status != TaskStatuses.Doing)).ToList();
+        _todayCount!.Text = tasks.Count > 0 ? $"{tasks.Count} 项" : "";
+        _todayList.Children.Clear();
+        foreach (var t in tasks.Take(50)) _todayList.Children.Add(TaskRow(t, compact: true));
+        if (tasks.Count == 0) _todayList.Children.Add(Ui.Text("今天没有待办", 12, Palette.TextDim).Margin(8, 8, 0, 6));
+    }
+
+    private TextBox QuickInput(string hint)
+    {
+        var box = Ui.Input("GlassInput", hint);
+        box.ToolTip = "可以写日期、时间和标记，例如：明天15:00 交周报 #工作 !高 每周";
+        ToolTipService.SetInitialShowDelay(box, 600);
+        box.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && box.Text.Length > 0) { box.Clear(); e.Handled = true; }
+            if (e.Key != Key.Enter || string.IsNullOrWhiteSpace(box.Text)) return;
+            e.Handled = true;
+            var draft = QuickAddParser.Parse(box.Text, DateTime.Now);
+            if (_page == TasksPage && _taskProject is not null) draft.Project ??= _taskProject;
+            box.Clear();
+            var t = _hub.Tasks.Add(draft);
+            if (t.Due > Today) ShowToast($"已记到{DayLabel(t.Due.Value)}：{t.Title}");
+        };
+        return box;
+    }
+
+    // ---------- 任务页 ----------
+
+    private void BuildTaskPage()
+    {
+        if (_taskList is null || TaskPage.Children.Count == 0)
+        {
+            TaskPage.Children.Clear();
+            var input = QuickInput("添加任务，例如：明天15:00 交周报 #工作 !高 每周");
+            input.Height = 38;
+            input.Background = Palette.Glass;
+            input.BorderBrush = Palette.GlassEdge;
+            input.BorderThickness = new Thickness(1);
+            _taskList = new StackPanel();
+            TaskPage.Children.Add(new Grid().Dock(Dock.Top)); // 筛选行，下面填
+            TaskPage.Children.Add(input.Margin(0, 10, 0, 10).Dock(Dock.Top));
+            TaskPage.Children.Add(new Border
+            {
+                Background = Palette.Glass, BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(8), VerticalAlignment = VerticalAlignment.Top,
+                Child = new ScrollViewer { Content = _taskList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false },
+            });
+        }
+
+        var projects = _hub.Tasks.Projects();
+        if (_taskProject is not null && !projects.Contains(_taskProject)) _taskProject = null;
+        BuildTaskFilter((Grid)TaskPage.Children[0], projects);
+
+        _taskList.Children.Clear();
+        var tasks = _hub.Tasks.Query(_taskView, _taskProject);
+        string? last = null;
+        foreach (var t in tasks.Take(200))
+        {
+            var head = Heading(t);
+            if (head != last)
+            {
+                _taskList.Children.Add(Ui.Text(head, 12, head == "逾期" ? Palette.Late : Palette.TextDim).Margin(8, last is null ? 2 : 12, 0, 4));
+                last = head;
+            }
+            _taskList.Children.Add(TaskRow(t, compact: false));
+        }
+        if (tasks.Count > 200) _taskList.Children.Add(Ui.Text($"还有 {tasks.Count - 200} 条，用搜索框找", 12, Palette.TextDim).Margin(8, 8));
+        if (tasks.Count == 0)
+            _taskList.Children.Add(Ui.Text(_taskView switch
+            {
+                "today" => "今天没有任务，在上面写一条试试",
+                "upcoming" => "没有定在以后的任务",
+                "done" => "还没有完成的任务",
+                _ => "没有未完成的任务",
+            }, 13, Palette.TextDim).Margin(8, 10, 8, 10));
+    }
+
+    private void BuildTaskFilter(Grid bar, IReadOnlyList<string> projects)
+    {
+        bar.Children.Clear();
+        int Count(string view) => _hub.Tasks.Query(view, _taskProject).Count;
+        var views = Ui.Chips("GlassChip", [("today", $"今天 {Count("today")}"), ("upcoming", $"接下来 {Count("upcoming")}"), ("open", $"全部 {Count("open")}"), ("done", "已完成")],
+            _taskView, v => { _taskView = v; BuildTaskPage(); });
+        var monday = DateTime.Today.AddDays(-(((int)DateTime.Today.DayOfWeek + 6) % 7));
+        var week = Ui.Text($"本周完成 {_hub.Tasks.CompletedSince(monday)} 项", 12, Palette.TextDim);
+
+        var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        if (projects.Count > 0)
+        {
+            var pick = Ui.Button("GlassButton", Ui.Text(_taskProject is null ? "所有项目" : "#" + _taskProject, 12.5), () => { }, "按项目筛选");
+            pick.Padding = new Thickness(10, 4, 10, 4);
+            if (_taskProject is not null) pick.Background = Palette.GlassHover;
+            pick.Click += (_, _) =>
+            {
+                var menu = new ContextMenu { PlacementTarget = pick, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+                menu.Items.Add(Ui.MenuItem("所有项目", () => { _taskProject = null; BuildTaskPage(); }));
+                foreach (var p in projects) menu.Items.Add(Ui.MenuItem("#" + p, () => { _taskProject = p; BuildTaskPage(); }));
+                menu.IsOpen = true;
+            };
+            right.Children.Add(pick);
+        }
+        right.Children.Add(week.Margin(10, 0, 4));
+        // 深色底，浅色壁纸上也看得清
+        bar.Children.Add(new Border { Background = Palette.Glass, BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Child = new Grid { Children = { views, right } } });
+    }
+
+    private string Heading(TaskItem t)
+    {
+        if (_taskView == "done") return t.Completed is { } c ? DayLabel(DateOnly.FromDateTime(c)) + "完成" : "已完成";
+        if (t.Due is not { } d) return _taskView == "today" ? "进行中" : "没定日期";
+        return d < Today ? "逾期" : DayLabel(d);
+    }
+
+    private static string DayLabel(DateOnly d) => (d.DayNumber - Today.DayNumber) switch
+    {
+        0 => "今天", 1 => "明天", 2 => "后天", -1 => "昨天",
+        > 0 and < 7 => d.ToString("M月d日 dddd", Zh),
+        _ => d.Year == Today.Year ? d.ToString("M月d日", Zh) : d.ToString("yyyy年M月d日", Zh),
+    };
+
+    /// <summary>一行小字：时间、项目、标签、子任务进度、重复。</summary>
+    private static string Meta(TaskItem t, bool withDay = true)
+    {
+        var parts = new List<string>();
+        if (withDay && t.Due is { } d) parts.Add(DayLabel(d));
+        if (t.Time is { } time) parts.Add(time.ToString("HH:mm"));
+        if (t.Status == TaskStatuses.Doing) parts.Add("进行中");
+        if (t.Project is not null) parts.Add("#" + t.Project);
+        parts.AddRange(t.Tags.Select(x => "@" + x));
+        if (t.Steps.Count > 0) parts.Add($"{t.Steps.Count(s => s.Done)}/{t.Steps.Count} 步");
+        if (t.Repeat is not null) parts.Add(TaskRepeats.Label(t.Repeat));
+        if (t.Source == "api") parts.Add("AI 添加");
+        return string.Join("  ", parts);
+    }
+
+    private FrameworkElement TaskRow(TaskItem t, bool compact)
+    {
+        var late = t.IsOverdue(DateTime.Now);
+        var check = new CheckBox
+        {
+            Style = Ui.Style("TaskCheck"), IsChecked = t.IsDone, VerticalAlignment = VerticalAlignment.Top,
+            BorderBrush = Palette.Priority[t.Priority], Foreground = t.IsDone ? Palette.Ink : Palette.Text,
+            Background = t.IsDone ? Palette.Active : Brushes.Transparent, ToolTip = t.IsDone ? "改回未完成" : "完成",
+        };
+        System.Windows.Automation.AutomationProperties.SetName(check, t.Title);
+        check.Click += (_, _) => SetDone(t, check.IsChecked == true);
+
+        var title = Ui.Text(t.Title, compact ? 12.5 : 13.5, t.IsDone ? Palette.TextDim : Palette.Text);
+        if (t.IsDone) title.TextDecorations = TextDecorations.Strikethrough;
+        if (compact) { title.TextWrapping = TextWrapping.Wrap; title.MaxHeight = 36; }
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title } };
+        // 逾期的写出是哪天；卡片里今天的不用再写“今天”
+        var meta = Meta(t, withDay: late || compact && t.Due is not null && t.Due != Today || _taskView is "done" && !compact);
+        if (meta.Length > 0) text.Children.Add(Ui.Text(meta, 11.5, late ? Palette.Late : Palette.TextDim).Margin(0, 1));
+
+        var row = Ui.Button("RowButton", text, () => OpenTaskSheet(t));
+        row.Padding = new Thickness(4, 3, 8, 3);
+        row.VerticalAlignment = VerticalAlignment.Center;
+        row.ContextMenu = new ContextMenu();
+        row.ContextMenuOpening += (_, _) => row.ContextMenu = TaskMenu(t);
+        return new DockPanel { Margin = new Thickness(2, compact ? 0 : 2, 0, compact ? 0 : 2), Children = { check.Dock(Dock.Left), row } };
+    }
+
+    private void SetDone(TaskItem t, bool done)
+    {
+        _hub.Tasks.Update(t.Id, x => x.Status = done ? TaskStatuses.Done : TaskStatuses.Todo);
+        if (!done) return;
+        var next = t.Repeat is null ? "" : "，下一次已经排好";
+        ShowToast($"完成 {t.Title}{next}", action: t.Repeat is null ? ("撤销", () => _hub.Tasks.Update(t.Id, x => x.Status = t.Status)) : null);
+    }
+
+    private ContextMenu TaskMenu(TaskItem t)
+    {
+        var menu = new ContextMenu();
+        void Change(string text, Action<TaskItem> change) => menu.Items.Add(Ui.MenuItem(text, () => _hub.Tasks.Update(t.Id, change)));
+        if (!t.IsDone)
+        {
+            if (t.Status == TaskStatuses.Doing) Change("暂停", x => x.Status = TaskStatuses.Todo);
+            else Change("开始做", x => x.Status = TaskStatuses.Doing);
+            if (t.Due != Today) Change("改到今天", x => x.Due = Today);
+            if (t.Due != Today.AddDays(1)) Change("改到明天", x => x.Due = Today.AddDays(1));
+            Change("改到下周一", x => x.Due = Today.AddDays(7 - ((int)Today.DayOfWeek + 6) % 7));
+        }
+        menu.Items.Add(Ui.MenuItem("编辑", () => OpenTaskSheet(t)));
+        menu.Items.Add(Ui.MenuItem("删除", () => DeleteTask(t), danger: true));
+        return menu;
+    }
+
+    private void DeleteTask(TaskItem t)
+    {
+        _hub.Tasks.Delete(t.Id);
+        ShowToast($"已删除 {t.Title}", action: ("撤销", () => _hub.Tasks.Restore(t.Id)));
+    }
+}

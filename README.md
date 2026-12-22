@@ -1,158 +1,166 @@
 # MyLauncher
 
-自用的 Windows 个人工作台。按 **Alt+Q** 在屏幕正中弹出一个类似 WeTab 新标签页的小窗（默认 960×600）：远山壁纸，左边一列时钟 / 纪念日 / 待办，右边是搜索框和带真实图标的快捷方式网格，点一下打开网站或本机程序。
+自用的 Windows 个人工作台。按 **Alt+Q** 在屏幕正中弹出一个小窗：打开程序和网站、管理任务、运行脚本，并且给 AI 留了本机接口。
 
-![工作台截图（示例数据）](docs/screenshot.png)
+纯原生 WPF 程序，不含浏览器内核，平时只在托盘里待着。
 
-截图用的是 `index.html` 自带的示例数据和示意图标；实际运行时显示的是各网站和程序自己的图标。
-
-界面是网页（HTML/CSS/JS，在 `src/Launcher.App/wwwroot/`），由 WPF + WebView2 做外壳；全局热键、托盘、启动程序、读写配置都在 C# 这边。
+![首页](docs/screenshot.png)
+![任务](docs/tasks.png)
 
 ## 功能
 
-- **呼出和收起**：Alt+Q（可改）在鼠标所在屏幕的正中呼出小窗，再按一次、Esc、或切到别的窗口就收起；常驻托盘，只开一个实例
-- **窗口大小**：设置里有小 / 中 / 大三档（860×540、960×600、1120×700），也可以填任意宽高，记在 config.json 里；Windows 11 上窗口是圆角
-- **壁纸**：设置里点“更换壁纸”选一张图；没选时是内置的远山，配色随时间在清晨 / 白天 / 黄昏 / 夜晚之间切换；可以调暗度，让图标文字更清楚
-- **搜索框**：打字先匹配自己的快捷方式（名称、id、网址），方向键选择、回车打开；没有匹配时回车用必应 / 百度 / Google 搜索；输入 `github.com` 这类网址会直接打开
-- **小组件**（左边一列，切换分区时一直在）：
-  - 时钟：数字时间、日期星期
-  - 纪念日：点卡片改标题和日期，显示已经过了多少天（未来的日子显示还有多少天）
-  - 待办：回车添加，点方框完成，悬停点 × 删除
-- **快捷方式**：
-  - 网站自动下载图标（优先高清的 apple-touch-icon，最后用 /favicon.ico）
-  - 本机程序取 exe 里 256px 的图标，快捷方式 .lnk 取它指定的图标
-  - 拿不到图标时显示浅底深字的首字
-  - 点最后的“+”添加，也可以把 exe、快捷方式、文件夹直接拖进窗口，或从浏览器拖网址进来
-  - 右键：打开、以管理员身份运行、打开所在位置、删除（点两次确认）
-- **分区**：最左边一列图标切换分区（悬停显示名字），Ctrl+1 到 Ctrl+9 也可以
-- **配置**：一切都在 `%APPDATA%\MyLauncher\config.json`，界面上的添加 / 删除 / 设置会写回这个文件，手动改完保存也会自动生效
+**打开东西**
+- Alt+Q（可改）呼出和收起，Esc 或点到别处也会收起
+- 按分区放快捷方式：程序、文件夹、文件、网址，自动取真实图标；Ctrl+1 到 Ctrl+9 切换分区
+- 点“添加”，或把程序、文件夹、网址直接拖进窗口；右键可以编辑、放到首页、移到最前、删除（可撤销）
+- 直接打字就是搜索：快捷方式、任务、网页一起找；`+` 开头直接记任务
 
-## 环境要求
+**任务**（Ctrl+0）
+- 一句话录入：`明天15:00 交周报 #工作 @重要 !高 每周`
+  - 日期：今天、明天、后天、周五、下周一、12月25日、12/25、2026-12-25
+  - 时间：15:00、下午3点、晚上9点半；写了时间会到点弹通知
+  - `#项目`，`@标签`，`!高` `!中` `!低`，每天 / 每个工作日 / 每周 / 每月
+  - 日期和时间写在开头，或前后用空格隔开才识别，“总结今天的会议”不会被误认
+- 状态、优先级、子步骤、备注、按项目筛选；重复任务完成后自动排下一次
+- 删除的任务保留 30 天
 
-- Windows 10 或 Windows 11
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)（只运行发布好的程序时装 .NET 10 Desktop Runtime 就够）
-- Microsoft Edge WebView2 运行时：Windows 11 自带；Windows 10 如果启动后提示没有 WebView2，到微软官网下载 “Evergreen Bootstrapper” 安装
+**脚本和命令**
+- 把 ps1、bat、cmd、py、js 或一行命令做成图标，点一下在后台运行，看输出、停止、再运行
+- 收起窗口后跑完会弹通知
+
+**背景**
+- 设置里选任意图片，或用内置的远山（跟随时间变色，也可以固定一个时段），暗度可调
 
 ## 编译和运行
 
-在仓库根目录（有 `MyLauncher.sln` 的地方）打开 PowerShell：
+需要 Windows 10 / 11 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。
 
 ```powershell
-dotnet build MyLauncher.sln -c Release
 dotnet run --project src/Launcher.App -c Release
 ```
 
-或者用 Visual Studio 2022（17.14 及以上，带“.NET 桌面开发”）打开 `MyLauncher.sln`，把 `Launcher.App` 设为启动项目后按 F5。Debug 版本在工作台里按 F12 可以打开网页开发者工具调样式。
-
-第一次启动会在托盘弹提示，并在后台加载界面，大约一两秒后按 Alt+Q 就能呼出。
-
-### 发布成文件夹平时用
+发布成平时用的版本（提前编译好，第一次呼出更快）：
 
 ```powershell
-dotnet publish src/Launcher.App -c Release -r win-x64 --self-contained false -o publish
+dotnet publish src/Launcher.App -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=true -o publish
 ```
 
-`publish\MyLauncher.exe` 就是程序。想开机自启，把它的快捷方式放进 `shell:startup`（Win+R 输入后回车）。
+运行 `publish\MyLauncher.exe`，开机自启在设置里打开。带 `--show` 启动会直接弹出窗口；已经在运行时再启动一次，等于呼出窗口。
+
+## 给 AI 用的接口
+
+只监听 `127.0.0.1:51888`，每个请求都要带令牌。令牌在设置里复制，也在 `%APPDATA%\MyLauncher\api-token.txt`。
+
+### 接入 Claude Code 等支持 MCP 的工具
+
+在设置里点“复制 Claude Code 接入命令”，粘贴到终端运行一次。命令长这样：
+
+```powershell
+claude mcp add --scope user --transport http mylauncher http://127.0.0.1:51888/mcp --header "Authorization: Bearer 你的令牌"
+```
+
+其他 MCP 客户端填同样的地址和请求头，类型选 Streamable HTTP。
+
+### HTTP 接口
+
+| 方法和地址 | 作用 | 对应的 MCP 工具 |
+| --- | --- | --- |
+| `GET /api` | 列出全部接口 | |
+| `GET /api/summary` | 今天的概况：逾期、今天、接下来、本周完成数、正在跑的脚本 | `get_summary` |
+| `GET /api/tasks?view=&project=&q=` | 查任务，view：today / upcoming / open / done / all / deleted | `list_tasks` |
+| `POST /api/tasks` | 新增，传 `{"quick":"明天 交周报 #工作"}` 或分字段 | `add_task` |
+| `PATCH /api/tasks/{id}` | 修改，只传要改的字段 | `update_task` |
+| `POST /api/tasks/{id}/complete` | 完成 | `complete_task` |
+| `DELETE /api/tasks/{id}`、`POST /api/tasks/{id}/restore` | 删除、恢复 | `delete_task`、`restore_task` |
+| `GET /api/items?q=&group=` | 列出快捷方式和脚本 | `list_items` |
+| `POST /api/items` | 新增网址，`{"url","name","group"}` | `add_url` |
+| `POST /api/items/{id}/launch` | 打开快捷方式 | `launch_item` |
+| `POST /api/items/{id}/run?wait=20` | 运行脚本并返回输出 | `run_script` |
+| `GET /api/runs/{id}` | 查脚本运行结果 | `get_run` |
+| `POST /api/notify` | 弹一条桌面通知，`{"title","text"}` | `notify` |
+
+任务字段：`title`、`notes`、`status`（todo / doing / done）、`priority`（0 到 3）、`project`、`tags`、`due`、`time`、`repeat`（daily / workdays / weekly / monthly）、`steps`。
+
+```powershell
+$t = Get-Content "$env:APPDATA\MyLauncher\api-token.txt"
+$body = [Text.Encoding]::UTF8.GetBytes('{"quick":"明天15:00 交周报 #工作"}')
+Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Authorization = "Bearer $t" } -ContentType 'application/json' -Body $body
+```
+
+### 限制
+
+- AI 只能打开已经在启动器里的条目，不能传任意路径或命令
+- 脚本默认不给 AI 运行，要右键“编辑”，勾上“允许 AI 运行”
+- AI 只能新增网址，不能新增程序或脚本
+- 网页发来的请求一律拒绝；怀疑令牌泄露时在设置里换一个，或直接关掉接口
+
+## 内存是怎么省的
+
+- 不带浏览器内核，也不加载 WinForms；托盘、图标都直接调系统接口
+- 窗口呼出时才创建，收起 20 秒后关掉，压缩内存并还给系统
+- 用软件渲染，不加载显卡驱动
+- 背景图导入时缩到 2560 以内，显示时按窗口大小解码；图标统一缩到 128px，按显示大小解码
+- 接口是一个几百行的小服务，不用 ASP.NET；脚本输出只留最后 64 KB
+
+设置最下面可以看到当前占用。
 
 ## 配置文件
 
-位置：`%APPDATA%\MyLauncher\config.json`，第一次运行自动生成。允许写 `//` 注释和末尾逗号。界面上添加 / 删除条目前会把原文件备份成同目录的 `config.bak.json`。
+`%APPDATA%\MyLauncher\config.json`，可以写 `//` 注释和末尾逗号，保存后自动生效。界面每次改动前会备份成 `config.bak.json`；界面保存时不会保留注释。
 
 ```jsonc
 {
   "version": 3,
   "settings": {
-    "windowWidth": 960,      // 小窗宽高（按 100% 缩放计，150% 缩放时实际是 1.5 倍）
-    "windowHeight": 600,
-    "iconSize": 56,          // 图标大小，每行放几个按窗口宽度自动排
-    "hideOnBlur": true,      // 切到别的窗口时自动收起
-    "wallpaper": "wallpapers/xxx.jpg",  // 也可以写本机绝对路径或 https 网址；空字符串用内置的远山
-    "wallpaperDim": 0.25,    // 壁纸上盖的暗色，0 到 0.8
-    "searchEngine": "bing",  // bing / baidu / google
-    "hotkeys": { "togglePanel": "Alt+Q" }
+    "windowWidth": 960, "windowHeight": 600,
+    "iconSize": 56,
+    "hideOnBlur": true,
+    "wallpaper": "",          // 图片路径，空则用内置远山
+    "scene": "auto",          // auto / dawn / day / dusk / night
+    "wallpaperDim": 0.25,     // 0 到 0.8
+    "searchEngine": "bing",   // bing / baidu / google
+    "hotkeys": { "togglePanel": "Alt+Q" },
+    "api": { "enabled": true, "port": 51888 }
   },
-  "groups": [
-    { "id": "home", "name": "首页常用", "pinnedItems": ["chatgpt-web", "vscode"] },
-    { "id": "ai",   "name": "AI 专区" }
-  ],
+  "groups": [ { "id": "home", "name": "首页常用", "pinnedItems": ["vscode"] } ],
   "items": [
-    { "id": "chatgpt-web", "group": "ai", "name": "ChatGPT", "type": "ai-web", "target": "https://chatgpt.com" },
-    { "id": "vscode", "group": "work", "name": "VS Code", "type": "app",
-      "target": "D:\\Apps\\VS Code\\Code.exe", "args": "", "runAsAdmin": false },
-    { "id": "downloads", "group": "tools", "name": "下载", "type": "folder", "target": "%USERPROFILE%\\Downloads" },
-    { "id": "nas", "group": "web", "name": "NAS", "type": "url", "target": "http://192.168.1.2:5000", "icon": "nas.png" }
+    { "id": "vscode", "group": "home", "name": "VS Code", "type": "app", "target": "D:\\Apps\\VS Code\\Code.exe" },
+    { "id": "backup", "group": "home", "name": "备份", "type": "script", "target": "D:\\scripts\\backup.ps1",
+      "args": "-Full", "workDir": "D:\\scripts", "allowApi": true }
   ]
 }
 ```
 
-| type | target | 打开方式 |
-| --- | --- | --- |
-| `app` | exe 或 .lnk 路径；也可以只写 `notepad.exe` 这种系统找得到的文件名 | 直接启动，可带 `args`，`runAsAdmin: true` 时以管理员运行 |
-| `folder` | 文件夹路径 | 资源管理器打开 |
-| `file` | 任意文件 | 用默认程序打开 |
-| `url` | http/https 网址 | 默认浏览器打开 |
-| `ai-web` | AI 网站网址 | 现在也是默认浏览器打开（以后换成独立小窗） |
-| `ai-prompt` | 提示词模板 | 还没做，点了会提示 |
+`type` 可以是 app、folder、file、url、ai-web、script。`ai-prompt` 还不支持运行。
 
-说明：
-
-- 路径里可以用 `%USERPROFILE%`、`%LOCALAPPDATA%` 这类环境变量；JSON 里反斜杠要写两个。
-- 分区的 `pinnedItems` 排在这个分区最前面，首页常用就是靠它把各分区的常用条目钉过来。
-- `icon` 可以自定义图标：写 `%APPDATA%\MyLauncher\icons\` 下的文件名、本机绝对路径，或 https 图片网址。
-- 自动获取的图标缓存在 `%APPDATA%\MyLauncher\web\icons\`。某个网站的图标没拿到，3 天后会自动再试；想立刻重试就删掉这个目录。
-- 旧版本的配置第一次打开时会自动升级：图标调到 56px（自己改过的大小不动），补上窗口宽高，其他内容不变。`columns` 不再使用。
-
-## 本地数据都在哪
-
-| 内容 | 位置 |
+| 数据 | 位置（`%APPDATA%\MyLauncher\` 下） |
 | --- | --- |
-| 快捷方式、分区、设置 | `%APPDATA%\MyLauncher\config.json` |
-| 纪念日、待办 | `%APPDATA%\MyLauncher\widgets.json` |
-| 自己选的壁纸 | `%APPDATA%\MyLauncher\wallpapers\` |
-| 图标缓存 | `%APPDATA%\MyLauncher\web\icons\` |
-| WebView2 自己的数据 | `%LOCALAPPDATA%\MyLauncher\WebView2\` |
+| 快捷方式、分区、设置 | `config.json` |
+| 任务 | `tasks.json` |
+| 纪念日 | `widgets.json` |
+| 背景图 | `wallpapers\` |
+| 图标缓存 | `cache\icons\` |
 
-网站图标是程序直接向对应网站请求的，不经过任何第三方服务。
+从网页版升级：旧待办会自动搬进 `tasks.json`。`%APPDATA%\MyLauncher\web\` 和 `%LOCALAPPDATA%\MyLauncher\WebView2\` 不再使用，可以删掉。
 
 ## 项目结构
 
 ```
-MyLauncher/
-├─ MyLauncher.sln
-├─ src/
-│  ├─ Launcher.Core/                 # 不依赖 WPF，可单独测试
-│  │  ├─ Models/LauncherConfig.cs
-│  │  └─ Services/
-│  │     ├─ ConfigService.cs         # 读写 config.json、版本升级
-│  │     ├─ LaunchService.cs         # 按 type 启动
-│  │     ├─ ItemFactory.cs           # 添加条目时猜类型、取名、生成 id
-│  │     ├─ FaviconResolver.cs       # 从网页 HTML 里找图标地址
-│  │     ├─ SearchUrlBuilder.cs      # 搜索框回车拼搜索网址
-│  │     ├─ WidgetStore.cs           # widgets.json
-│  │     └─ HotkeyParser.cs
-│  └─ Launcher.App/                  # WPF 外壳
-│     ├─ App.xaml(.cs)               # 单实例、托盘、热键、配置热重载
-│     ├─ Views/Workbench.xaml(.cs)   # 全屏窗口 + WebView2
-│     ├─ Views/WorkbenchBridge.cs    # 网页和程序之间的消息
-│     ├─ Services/IconService.cs     # 程序图标提取、网站图标下载、缓存
-│     ├─ Hotkeys/HotkeyManager.cs
-│     └─ wwwroot/                    # 工作台界面：index.html、app.css、app.js
-└─ tests/Launcher.Core.Tests/        # 单元测试（xUnit）
-```
-
-改界面只需要动 `wwwroot` 里的三个文件。直接用浏览器打开 `index.html` 会显示几条假数据，方便调样式；网址后面加 `?phase=dawn`、`day`、`dusk` 或 `night` 可以预览对应时段的壁纸。
-
-跑测试：
-
-```powershell
-dotnet test MyLauncher.sln
+src/Launcher.Core/        不依赖界面，可单独测试
+  Services/LauncherHub      界面和接口共用的入口
+  Services/TaskStore        任务存取、重复、提醒
+  Services/QuickAddParser   一句话录入
+  Services/ScriptRunner     运行脚本
+  Services/ApiServer, ApiTools, MiniHttpServer   HTTP 和 MCP 接口
+src/Launcher.App/         WPF 界面
+  App.xaml.cs               托盘、热键、提醒、窗口的创建和释放
+  Views/MainWindow.*        主窗口，按图标、任务、面板拆分
+  Views/Theme.xaml          控件样式；颜色和图标在 Palette.cs
+tests/                    单元测试：dotnet test MyLauncher.sln
 ```
 
 ## 还没做的
 
-- 打字搜索支持拼音和首字母
-- 拖动调整图标顺序、右键改名和换图标
-- 首页按使用次数自动排序
-- 程序内的开机自启开关
-- 本机 HTTP / MCP 接口（让 Claude Code 能启动条目）
-- AI 网站独立小窗、Alt+W 快速提问框
+- 搜索支持拼音和首字母
+- 拖动调整图标顺序
+- 任务和 Obsidian 双向同步（现在可以让 AI 通过接口搬）

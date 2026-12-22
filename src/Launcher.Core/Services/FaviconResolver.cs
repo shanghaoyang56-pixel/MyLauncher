@@ -41,7 +41,7 @@ public static partial class FaviconResolver
             else continue;
 
             score += LargestSize(sizes);
-            if (href.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) score += 300; // 矢量图，放大也清楚
+            if (href.Split('?')[0].EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) continue; // 原生界面画不了 SVG，找位图
 
             if (href.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
             if (Uri.TryCreate(pageUri, href, out var uri) &&

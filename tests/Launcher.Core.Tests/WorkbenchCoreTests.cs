@@ -52,9 +52,9 @@ public class FaviconResolverTests
     [Fact]
     public void ResolvesRelativeAndProtocolRelativeUrls()
     {
-        const string html = """<link rel="shortcut icon" href="img/i.ico"><link rel="icon" href="//cdn.example.com/x.svg">""";
+        const string html = """<link rel="shortcut icon" href="img/i.ico"><link rel="icon" href="//cdn.example.com/x.png" sizes="64x64">""";
         var list = FaviconResolver.FindCandidates(html, Page).Select(u => u.AbsoluteUri).ToList();
-        Assert.Equal("https://cdn.example.com/x.svg", list[0]); // svg 排前面
+        Assert.Equal("https://cdn.example.com/x.png", list[0]);
         Assert.Contains("https://www.example.com/path/img/i.ico", list);
     }
 

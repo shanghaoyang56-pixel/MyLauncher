@@ -232,6 +232,19 @@ public sealed class ApiServerTests : IDisposable
     }
 
     [Fact]
+    public async Task HandlesChunkedAndOversizedBodies()
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/tasks") { Content = new StringContent("""{"title":"分块发送"}""", Encoding.UTF8, "application/json") };
+        req.Headers.TransferEncodingChunked = true;
+        Assert.Equal(HttpStatusCode.OK, (await _http.SendAsync(req)).StatusCode);
+        Assert.Equal("分块发送", _hub.Tasks.All()[0].Title);
+        var big = await Record.ExceptionAsync(async () => Assert.Equal(400, (await Send("POST", "/api/tasks", new string('x', 300_000))).Item1));
+        Assert.True(big is null or HttpRequestException); // 可能还没发完就被断开
+        await Task.WhenAll(Enumerable.Range(0, 40).Select(i => Send("POST", "/api/tasks", $$"""{"title":"并发{{i}}"}""")));
+        Assert.Equal(41, _hub.Tasks.All().Count);
+    }
+
+    [Fact]
     public async Task TaskLifecycleOverRest()
     {
         var (s, t) = await Send("POST", "/api/tasks", """{"quick":"明天 交周报 #工作 !高","notes":"带附件"}""");

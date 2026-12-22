@@ -1,18 +1,17 @@
-using System;
 using System.Diagnostics;
-using System.IO;
+using System.Runtime;
 using System.Threading;
-using System.Windows;
 using System.Windows.Threading;
 using Launcher.App.Hotkeys;
+using Launcher.App.Interop;
 using Launcher.App.Services;
 using Launcher.App.Views;
-using Launcher.Core.Services;
 
 namespace Launcher.App;
 
 /// <summary>
-/// 程序入口：单实例、托盘、全局热键、读取配置并在文件被修改后自动重新加载。
+/// 程序入口：单实例、托盘、全局热键、本机接口、任务提醒、配置热重载。
+/// 平时只留这些，窗口在呼出时才创建，收起 20 秒后关掉并把内存还给系统。
 /// </summary>
 public partial class App : Application
 {
@@ -22,178 +21,276 @@ public partial class App : Application
     private Mutex? _mutex;
     private EventWaitHandle? _showEvent;
     private RegisteredWaitHandle? _showWait;
-
-    private ConfigService _configService = null!;
-    private IconService _icons = null!;
-    private WorkbenchBridge _bridge = null!;
-    private Workbench _panel = null!;
     private TrayIcon _tray = null!;
     private HotkeyManager _hotkeys = null!;
     private FileSystemWatcher? _watcher;
-    private DispatcherTimer? _reloadTimer;
-    private string? _registeredToggleHotkey;
+    private DispatcherTimer _reload = null!;
+    private DispatcherTimer _release = null!;
+    private DispatcherTimer _reminders = null!;
+    private string? _hotkey;
+    private MainWindow? _window;
+    private string? _lastPage;
+    private DateTime _hiddenAt;
+    private Action? _onBalloon;
+
+    public LauncherHub Hub { get; private set; } = null!;
+    public IconService IconFiles { get; private set; } = null!;
+    public ApiServer Api { get; private set; } = null!;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // 小窗几乎是静态画面，不用显卡渲染：省掉加载显卡驱动和显存缓冲的几十 MB
+        RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
 
         // 单实例：已经在运行时，通知它呼出面板，然后自己退出
         _mutex = new Mutex(true, MutexName, out var isFirst);
         if (!isFirst)
         {
-            try
-            {
-                using var signal = EventWaitHandle.OpenExisting(ShowEventName);
-                signal.Set();
-            }
+            try { using var signal = EventWaitHandle.OpenExisting(ShowEventName); signal.Set(); }
             catch (WaitHandleCannotBeOpenedException) { }
             _mutex.Dispose();
             _mutex = null;
             Shutdown();
             return;
         }
-
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         _showWait = ThreadPool.RegisterWaitForSingleObject(_showEvent,
-            (_, _) => Dispatcher.BeginInvoke(() => _panel.ShowPanel()), null, Timeout.Infinite, executeOnlyOnce: false);
+            (_, _) => Dispatcher.BeginInvoke(() => ShowPanel()), null, Timeout.Infinite, executeOnlyOnce: false);
 
+        _tray = new TrayIcon(
+        [
+            ("打开工作台", () => ShowPanel()), ("看任务", ShowTasks), ("", null),
+            ("打开配置文件", OpenConfigFile), ("打开数据文件夹", OpenDataFolder), ("重新加载配置", () => ReloadConfig(showSuccess: true)), ("", null),
+            ("退出", Shutdown),
+        ]);
+        _tray.Clicked += () => ShowPanel();
+        _tray.BalloonClicked += () => _onBalloon?.Invoke();
         DispatcherUnhandledException += (_, args) =>
         {
-            _tray?.ShowBalloon("MyLauncher 出错了", args.Exception.Message, isError: true);
+            Balloon("MyLauncher 出错了", args.Exception.Message, isError: true);
             args.Handled = true;
         };
 
-        _configService = new ConfigService();
-        Directory.CreateDirectory(_configService.DataDirectory);
-        _icons = new IconService(_configService.DataDirectory);
-        _bridge = new WorkbenchBridge(_configService, new LaunchService(), _icons, new WidgetStore(_configService.DataDirectory));
-        _bridge.OpenConfigRequested += OpenConfigFile;
-        _panel = new Workbench(_bridge);
-
-        _tray = new TrayIcon();
-        _tray.ShowPanelRequested += () => _panel.ShowPanel();
-        _tray.TogglePanelRequested += () => _panel.ShowPanel(); // 点托盘时面板已因失去焦点收起，所以这里只呼出
-        _tray.OpenConfigRequested += OpenConfigFile;
-        _tray.OpenDataFolderRequested += () => ShellOpen(_configService.DataDirectory);
-        _tray.ReloadRequested += () => ReloadConfig(showSuccess: true);
-        _tray.ExitRequested += () => Shutdown();
+        Hub = new LauncherHub(new ConfigService());
+        IconFiles = new IconService(Hub.ConfigFile.DataDirectory);
+        Api = new ApiServer(Hub);
+        // 这些事件可能来自接口线程，统一回到界面线程
+        Hub.ConfigChanged += () => OnUi(() => _window?.Refresh());
+        Hub.Tasks.Changed += () => OnUi(() => _window?.RefreshTasks());
+        Hub.Scripts.Changed += run => OnUi(() => OnScriptChanged(run));
+        Hub.NotifyRequested += (title, text) => OnUi(() => Balloon(title, text));
+        IconFiles.IconReady += id => OnUi(() => _window?.OnIconReady(id));
 
         _hotkeys = new HotkeyManager();
+        _release = Timer(20, () => { _release.Stop(); ReleaseWindow(); });
+        _reminders = Timer(20, Remind);
+        _reminders.Start();
 
         ReloadConfig(showSuccess: false, isStartup: true);
         WatchConfigFile();
-        _ = _panel.PreloadAsync(_configService.DataDirectory);
+        _release.Start(); // 启动用过的内存也收一次
+
+        if (e.Args.Contains("--show")) ShowPanel();
     }
 
-    /// <summary>读取 config.json 并刷新界面和热键。JSON 写错时保留上一次能用的配置。</summary>
+    private void OnUi(Action action)
+    {
+        if (Dispatcher.CheckAccess()) action();
+        else Dispatcher.BeginInvoke(action);
+    }
+
+    private static DispatcherTimer Timer(double seconds, Action tick)
+    {
+        var t = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(seconds) };
+        t.Tick += (_, _) => tick();
+        return t;
+    }
+
+    // ---------- 窗口 ----------
+
+    private void TogglePanel()
+    {
+        if (_window is { IsVisible: true, IsActive: true }) HidePanel();
+        else ShowPanel();
+    }
+
+    public void ShowPanel(string? page = null)
+    {
+        // 点托盘图标时窗口会先因为失去焦点收起，这一下应该算“收起”，不再弹出来
+        if (page is null && _window is { IsVisible: false } && DateTime.UtcNow - _hiddenAt < TimeSpan.FromMilliseconds(250)) return;
+        _release.Stop();
+        if (_window is null)
+        {
+            if (Resources.MergedDictionaries.Count == 0)
+                Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MyLauncher;component/Views/Theme.xaml", UriKind.Relative) });
+            _window = new MainWindow(this, _lastPage);
+            var opened = _window;
+            opened.Closing += (_, args) => { if (ReferenceEquals(_window, opened)) { args.Cancel = true; HidePanel(); } }; // Alt+F4 只是收起
+        }
+        _window.ShowPanel();
+    }
+
+    private void ShowTasks()
+    {
+        ShowPanel("tasks");
+        _window?.GoToTasks();
+    }
+
+    public void HidePanel()
+    {
+        if (_window is not { IsVisible: true } w) return;
+        w.Hide();
+        w.OnHidden();
+        _hiddenAt = DateTime.UtcNow;
+        _release.Start();
+    }
+
+    /// <summary>关掉窗口，压缩托管堆，把用不到的内存还给系统。</summary>
+    private void ReleaseWindow()
+    {
+        if (_window is { IsVisible: true }) return;
+        if (_window is { } w)
+        {
+            _lastPage = w.CurrentPage;
+            _window = null;
+            w.Close();
+        }
+        // 等窗口销毁的消息处理完再回收
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+        {
+            if (_window is not null) return;
+            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            NativeMethods.SetProcessWorkingSetSize(NativeMethods.GetCurrentProcess(), -1, -1);
+        });
+    }
+
+    // ---------- 通知 ----------
+
+    private void Balloon(string title, string text, bool isError = false, Action? click = null)
+    {
+        _onBalloon = click ?? (() => ShowPanel());
+        _tray.ShowBalloon(title, text, isError);
+    }
+
+    private void Remind()
+    {
+        var due = Hub.Tasks.TakeReminders();
+        if (due.Count == 0) return;
+        Balloon(due.Count == 1 ? "该做了：" + due[0].Title : $"有 {due.Count} 件事到点了",
+            due.Count == 1 ? $"{due[0].Time:HH\\:mm}{(due[0].Project is { } p ? "  #" + p : "")}{(due[0].Notes is { } n ? "\n" + n : "")}" : string.Join("\n", due.Select(t => $"{t.Time:HH\\:mm} {t.Title}")),
+            click: ShowTasks);
+    }
+
+    private void OnScriptChanged(ScriptRun run)
+    {
+        if (_window is { IsVisible: true } w) w.RefreshRunSheet();
+        else if (!run.Running && !run.Stopped) // 面板收起后跑完的，弹通知告诉结果
+            Balloon(run.ExitCode == 0 ? $"{run.Name} 跑完了" : $"{run.Name} 失败，退出码 {run.ExitCode}", LastLine(run.Output()), run.ExitCode != 0);
+    }
+
+    private static string LastLine(string output) =>
+        output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "没有输出";
+
+    // ---------- 配置 ----------
+
+    /// <summary>读取 config.json 并刷新界面、热键和接口。JSON 写错时保留上一次能用的配置。</summary>
     private void ReloadConfig(bool showSuccess, bool isStartup = false)
     {
         ConfigLoadResult result;
-        try
-        {
-            result = _configService.Load();
-        }
+        try { result = Hub.Reload(); }
         catch (ConfigException ex)
         {
-            _tray.ShowBalloon("配置文件有错误", ex.Message, isError: true);
-            if (isStartup)
-            {
-                // 启动时就读不了：先用默认配置跑起来，面板底部提示错误
-                var fallback = ConfigService.Parse(DefaultConfig.Json);
-                _bridge.ApplyConfig(fallback.Config, [ex.Message + "（现在显示的是默认配置，改好保存后会自动重新加载）"]);
-                RegisterToggleHotkey(fallback.Config.Settings.Hotkeys.TogglePanel, notify: true);
-            }
+            Balloon("配置文件有错误", ex.Message + (isStartup ? "（先用默认配置，改好保存后自动生效）" : ""), isError: true, click: OpenConfigFile);
+            if (!isStartup) return;
+            var fallback = ConfigService.Parse(DefaultConfig.Json).Config;
+            fallback.Settings.Api.Enabled = false; // 配置读不出来时不打开接口
+            Hub.UseFallback(fallback);
+            RegisterHotkey(fallback.Settings.Hotkeys.TogglePanel, notify: true);
             return;
         }
 
-        _bridge.ApplyConfig(result.Config, result.Warnings);
-        RegisterToggleHotkey(result.Config.Settings.Hotkeys.TogglePanel, notify: isStartup || showSuccess);
-
-        if (result.CreatedDefault)
-            _tray.ShowBalloon("已生成默认配置", $"配置文件在 {_configService.ConfigPath}，右键托盘图标可以打开它。");
-        else if (isStartup && _registeredToggleHotkey is not null)
-            _tray.ShowBalloon("MyLauncher 已在托盘运行", $"按 {_registeredToggleHotkey} 呼出面板。");
-        else if (showSuccess)
-            _tray.ShowBalloon("配置已重新加载", result.Warnings.Count > 0 ? string.Join("；", result.Warnings) : "没有发现问题。",
-                isError: result.Warnings.Count > 0);
+        RegisterHotkey(result.Config.Settings.Hotkeys.TogglePanel, notify: isStartup || showSuccess);
+        ApplyApi();
+        if (result.Warnings.Count > 0) Balloon("配置里有几处要留意", string.Join("；", result.Warnings), isError: true, click: OpenConfigFile);
+        else if (result.CreatedDefault || showSuccess || isStartup && _hotkey is not null)
+            Balloon(showSuccess ? "配置已重新加载" : "MyLauncher 已在托盘运行", $"按 {_hotkey ?? "托盘图标"} 打开工作台。");
     }
 
-    private void RegisterToggleHotkey(string hotkey, bool notify)
+    public void ApplyApi()
     {
-        if (string.Equals(hotkey, _registeredToggleHotkey, StringComparison.OrdinalIgnoreCase))
-            return;
+        var s = Hub.Config.Settings.Api;
+        var before = Api.Error;
+        Api.Apply(s.Enabled, s.Port);
+        if (Api.Error is { } error && error != before) Balloon("AI 接口没有打开", error + "。可以在 config.json 里换 settings.api.port。", isError: true, click: OpenConfigFile);
+    }
 
+    private void RegisterHotkey(string hotkey, bool notify)
+    {
+        if (string.Equals(hotkey, _hotkey, StringComparison.OrdinalIgnoreCase)) return;
         _hotkeys.UnregisterAll();
-        _registeredToggleHotkey = null;
-
-        if (_hotkeys.Register(hotkey, () => _panel.Toggle(), out var error))
+        _hotkey = null;
+        if (_hotkeys.Register(hotkey, TogglePanel, out var error))
         {
-            _registeredToggleHotkey = hotkey;
-            _tray.SetTooltip($"MyLauncher（{hotkey} 呼出）");
+            _hotkey = hotkey;
+            _tray.SetTooltip($"MyLauncher（{hotkey} 打开）");
         }
         else
         {
-            _tray.SetTooltip("MyLauncher（热键未生效，点击图标呼出）");
-            if (notify)
-                _tray.ShowBalloon("全局热键没有生效", $"{error}。可以在 config.json 的 settings.hotkeys.togglePanel 换一个，或者先点托盘图标呼出。", isError: true);
+            _tray.SetTooltip("MyLauncher（热键未生效，点击图标打开）");
+            if (notify) Balloon("全局热键没有生效", $"{error}。可以在 config.json 的 settings.hotkeys.togglePanel 换一个，或者先点托盘图标。", isError: true, click: OpenConfigFile);
         }
     }
 
     /// <summary>监视 config.json，手动改完保存后 400 毫秒自动重新加载。</summary>
     private void WatchConfigFile()
     {
-        _reloadTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-        _reloadTimer.Tick += (_, _) =>
-        {
-            _reloadTimer.Stop();
-            ReloadConfig(showSuccess: false);
-        };
-
-        _watcher = new FileSystemWatcher(_configService.DataDirectory, "config.json")
+        _reload = Timer(0.4, () => { _reload.Stop(); if (ChangedOutside()) ReloadConfig(showSuccess: false); });
+        _watcher = new FileSystemWatcher(Hub.ConfigFile.DataDirectory, "config.json")
         {
             NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
             EnableRaisingEvents = true,
         };
-        FileSystemEventHandler onChange = (_, _) => Dispatcher.BeginInvoke(() =>
-        {
-            _reloadTimer.Stop();
-            _reloadTimer.Start();
-        });
-        _watcher.Changed += onChange;
-        _watcher.Created += onChange;
-        _watcher.Renamed += (s, e) => onChange(s, e);
+        void OnChange(object s, FileSystemEventArgs e) => Dispatcher.BeginInvoke(() => { _reload.Stop(); _reload.Start(); });
+        _watcher.Changed += OnChange;
+        _watcher.Created += OnChange;
+        _watcher.Renamed += OnChange;
     }
 
-    private void OpenConfigFile()
+    /// <summary>程序自己保存的配置已经在内存里了，不用再读一遍、重画一遍。</summary>
+    private bool ChangedOutside()
     {
-        if (!ShellOpen(_configService.ConfigPath))
-        {
-            // 没有关联 .json 的程序时用记事本打开
-            try { Process.Start(new ProcessStartInfo("notepad.exe", $"\"{_configService.ConfigPath}\"") { UseShellExecute = true }); }
-            catch (Exception ex) { _tray.ShowBalloon("打不开配置文件", ex.Message, isError: true); }
-        }
+        try { return File.ReadAllText(Hub.ConfigFile.ConfigPath) != ConfigService.ToJson(Hub.Config); }
+        catch (IOException) { return true; }
     }
+
+    public void OpenConfigFile()
+    {
+        if (ShellOpen(Hub.ConfigFile.ConfigPath)) return;
+        // 没有关联 .json 的程序时用记事本打开
+        try { Process.Start(new ProcessStartInfo("notepad.exe", $"\"{Hub.ConfigFile.ConfigPath}\"") { UseShellExecute = true }); }
+        catch (Exception ex) { Balloon("打不开配置文件", ex.Message, isError: true); }
+    }
+
+    public void OpenDataFolder() => ShellOpen(Hub.ConfigFile.DataDirectory);
 
     private static bool ShellOpen(string path)
     {
-        try
-        {
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose(); return true; }
+        catch { return false; }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         _watcher?.Dispose();
+        Api?.Dispose();
+        Hub?.Scripts.StopAll();
         _hotkeys?.Dispose();
-        _icons?.Dispose();
+        IconFiles?.Dispose();
         _tray?.Dispose();
-        _panel?.CloseForExit();
         _showWait?.Unregister(null);
         _showEvent?.Dispose();
         if (_mutex is not null)

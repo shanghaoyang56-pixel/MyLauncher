@@ -1,0 +1,418 @@
+using System.Text.Json.Nodes;
+using Launcher.App.Services;
+using Microsoft.Win32;
+
+namespace Launcher.App.Views;
+
+/// <summary>右侧滑出的面板：编辑任务、编辑快捷方式、脚本输出、纪念日、设置。</summary>
+public partial class MainWindow
+{
+    private ScriptRun? _shownRun;
+    private TextBox? _runText;
+    private TextBlock? _runStatus;
+    private Button? _runButton;
+    private long _runVersion;
+
+    private void OpenSheet(string title, double width, UIElement body, UIElement? footer = null)
+    {
+        _shownRun = null;
+        var close = Ui.IconButton("GhostButton", Icons.Close, 30, 16, "关闭", CloseSheet);
+        var head = new DockPanel { Margin = new Thickness(20, 14, 12, 10), Children = { close.Dock(Dock.Right), Ui.Text(title, 15, Palette.Ink, bold: true) } };
+        var panel = new DockPanel { Children = { head.Dock(Dock.Top) } };
+        if (footer is FrameworkElement f) panel.Children.Add(f.Margin(20, 10, 20, 16).Dock(Dock.Bottom));
+        panel.Children.Add(body);
+        Sheet.Width = width;
+        Sheet.Child = panel;
+        SheetLayer.Visibility = Visibility.Visible;
+        KeyboardNavigation.SetTabNavigation(Sheet, KeyboardNavigationMode.Cycle);
+    }
+
+    /// <summary>刚加进去的控件要等排版完才能拿到焦点。</summary>
+    private void FocusLater(Control c) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+    {
+        c.Focus();
+        if (c is TextBox t) t.CaretIndex = t.Text.Length;
+    });
+
+    private static ScrollViewer Scroll(UIElement content) =>
+        new() { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(20, 0, 20, 0), Focusable = false };
+
+    private void CloseSheet()
+    {
+        if (SheetLayer.Visibility != Visibility.Visible) return;
+        SheetLayer.Visibility = Visibility.Collapsed;
+        Sheet.Child = null;
+        _shownRun = null;
+        _runText = null;
+        SearchBox.Focus();
+    }
+
+    private static DockPanel Footer(string saveText, Action save, Action? delete)
+    {
+        var ok = Ui.Button("PrimaryButton", saveText, save);
+        var d = new DockPanel { LastChildFill = false, Children = { ok.Dock(Dock.Right) } };
+        if (delete is not null)
+        {
+            var del = Ui.Button("GhostButton", "删除", delete);
+            del.Foreground = Palette.Danger;
+            d.Children.Add(del.Dock(Dock.Left));
+        }
+        return d;
+    }
+
+    // ---------- 任务 ----------
+
+    private void OpenTaskSheet(TaskItem t)
+    {
+        SearchBox.Clear();
+        var now = DateTime.Now;
+        var title = Ui.Input("PaperInput", "要做什么", t.Title);
+        var notes = Ui.Input("PaperInput", "备注", t.Notes ?? "");
+        notes.Height = 74; notes.AcceptsReturn = true; notes.TextWrapping = TextWrapping.Wrap;
+        notes.VerticalContentAlignment = VerticalAlignment.Top; notes.Padding = new Thickness(8, 7, 8, 7);
+        notes.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+
+        var date = Ui.Input("PaperInput", "日期，如 12-25", t.Due?.ToString("yyyy-MM-dd") ?? "");
+        var time = Ui.Input("PaperInput", "时间，到点提醒", t.Time?.ToString("HH:mm") ?? "");
+        var when = new Grid { ColumnDefinitions = { new(), new() { Width = new GridLength(8) }, new() }, Children = { date, time } };
+        Grid.SetColumn(time, 2);
+        var quick = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
+        foreach (var (text, day) in new (string, DateOnly?)[] { ("今天", Today), ("明天", Today.AddDays(1)), ("下周一", Today.AddDays(7 - ((int)Today.DayOfWeek + 6) % 7)), ("不定日期", null) })
+        {
+            var b = Ui.Button("GhostButton", text, () => { date.Text = day?.ToString("yyyy-MM-dd") ?? ""; if (day is null) time.Clear(); });
+            b.Foreground = Palette.Accent;
+            b.Padding = new Thickness(7, 3, 7, 3);
+            quick.Children.Add(b);
+        }
+
+        var status = t.Status;
+        var priority = t.Priority;
+        var repeat = t.Repeat ?? "";
+        var project = Ui.Input("PaperInput", "例如 毕业论文", t.Project ?? "");
+        var tags = Ui.Input("PaperInput", "用空格分开", string.Join(' ', t.Tags));
+
+        // 子任务
+        var steps = new StackPanel();
+        TextBox AddStep(TaskStep s, bool focus = false)
+        {
+            var box = Ui.Input("PaperInput", "一个小步骤", s.Text);
+            box.Height = 28;
+            var check = new CheckBox { Style = Ui.Style("TaskCheck"), IsChecked = s.Done, BorderBrush = Palette.PriorityOnPaper[0], Foreground = Palette.Accent };
+            var row = new DockPanel { Margin = new Thickness(-4, 0, 0, 5) };
+            var del = Ui.IconButton("GhostButton", Icons.Close, 26, 12, "删除这一步", () => steps.Children.Remove(row));
+            row.Children.Add(check.Dock(Dock.Left));
+            row.Children.Add(del.Dock(Dock.Right));
+            row.Children.Add(box.Margin(2, 0, 2));
+            box.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && box.Text.Length > 0) { e.Handled = true; AddStep(new TaskStep(), true); } };
+            steps.Children.Add(row);
+            if (focus) FocusLater(box);
+            return box;
+        }
+        foreach (var s in t.Steps) AddStep(s);
+        var more = Ui.Button("GhostButton", "加一步", () => AddStep(new TaskStep(), true));
+        more.Foreground = Palette.Accent;
+        more.HorizontalAlignment = HorizontalAlignment.Left;
+        more.Padding = new Thickness(7, 3, 7, 3);
+
+        void Save()
+        {
+            var due = QuickAddParser.ParseDate(date.Text, now);
+            if (due is null && date.Text.Trim().Length > 0) { ShowToast("日期看不懂，可以写 2026-12-25、12-25 或 明天", true); date.Focus(); return; }
+            var at = QuickAddParser.ParseTime(time.Text);
+            if (at is null && time.Text.Trim().Length > 0) { ShowToast("时间看不懂，可以写 15:00 或 下午3点", true); time.Focus(); return; }
+            if (string.IsNullOrWhiteSpace(title.Text)) { ShowToast("标题不能为空", true); title.Focus(); return; }
+            _hub.Tasks.Update(t.Id, x =>
+            {
+                x.Title = title.Text; x.Notes = notes.Text; x.Priority = priority; x.Status = status;
+                x.Due = due ?? (at is null ? null : Today); x.Time = at; x.Repeat = repeat.Length == 0 ? null : repeat;
+                x.Project = project.Text; x.Tags = tags.Text.Split([' ', ',', '，'], StringSplitOptions.RemoveEmptyEntries).ToList();
+                x.Steps = steps.Children.OfType<DockPanel>().Select(r => new TaskStep
+                    { Done = r.Children.OfType<CheckBox>().First().IsChecked == true, Text = r.Children.OfType<TextBox>().First().Text }).ToList();
+            });
+            CloseSheet();
+        }
+
+        var body = new StackPanel
+        {
+            Children =
+            {
+                Ui.Field("标题", title),
+                Ui.Field("状态", Ui.Chips("PaperChip", [(TaskStatuses.Todo, "未开始"), (TaskStatuses.Doing, "进行中"), (TaskStatuses.Done, "已完成")], status, v => status = v)),
+                Ui.Field("时间", new StackPanel { Children = { when, quick } }),
+                Ui.Field("优先级", Ui.Chips("PaperChip", [(0, "无"), (1, "低"), (2, "中"), (3, "高")], priority, v => priority = v)),
+                Ui.Field("重复", Ui.Chips("PaperChip", [("", "不重复"), ("daily", "每天"), ("workdays", "工作日"), ("weekly", "每周"), ("monthly", "每月")], repeat, v => repeat = v)),
+                Ui.Field("步骤", new StackPanel { Children = { steps, more } }),
+                Ui.Field("项目", project),
+                Ui.Field("标签", tags),
+                Ui.Field("备注", notes),
+            },
+        };
+        title.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Save(); } };
+        OpenSheet("编辑任务", 360, Scroll(body), Footer("保存", Save, () => { CloseSheet(); DeleteTask(t); }));
+        FocusLater(title);
+    }
+
+    // ---------- 快捷方式 ----------
+
+    private void OpenItemSheet(Item? item)
+    {
+        var isScript = item?.Type == ItemTypes.Script;
+        var group = item?.Group ?? (_page == TasksPage ? _hub.Config.Groups[0].Id : _page);
+        var target = Ui.Input("PaperInput", "https://… 或 D:\\Apps\\xxx.exe", item?.Target ?? "");
+        var name = Ui.Input("PaperInput", "不填就自动取名", item?.Name ?? "");
+        var args = Ui.Input("PaperInput", "可以不填", item?.Args ?? "");
+        var workDir = Ui.Input("PaperInput", "不填就用脚本所在文件夹", item?.WorkDir ?? "");
+        var icon = Ui.Input("PaperInput", "图片路径或网址，不填就自动获取", item?.Icon ?? "");
+        var allow = new CheckBox { Style = Ui.Style("PaperCheck"), Content = "允许 AI 运行", IsChecked = item?.AllowApi == true };
+        var browse = Ui.Button("PaperButton", "浏览", () =>
+        {
+            var d = new OpenFileDialog { Title = "选择程序、脚本或文件", Filter = "程序和脚本|*.exe;*.lnk;*.bat;*.cmd;*.ps1;*.py;*.js|所有文件|*.*", DereferenceLinks = false };
+            if (RunModal(() => d.ShowDialog(this)) == true) target.Text = d.FileName;
+        }).Margin(8);
+
+        var scriptOnly = new StackPanel { Children = { Ui.Field("工作目录", workDir), allow.Margin(0, 0, 0, 14) } };
+        var runnable = new StackPanel { Children = { Ui.Field("参数", args), scriptOnly } };
+        var hint = Ui.Text("", 11.5, Palette.InkDim);
+        hint.TextWrapping = TextWrapping.Wrap;
+        void Update()
+        {
+            var type = isScript ? ItemTypes.Script : ItemFactory.InferType(target.Text);
+            runnable.Visibility = isScript || type == ItemTypes.App ? Visibility.Visible : Visibility.Collapsed;
+            scriptOnly.Visibility = isScript ? Visibility.Visible : Visibility.Collapsed;
+            target.Tag = isScript ? "D:\\scripts\\backup.ps1，或一行命令" : "https://… 或 D:\\Apps\\xxx.exe";
+            hint.Text = isScript ? "在后台运行，可以看到输出。支持 ps1、bat、cmd、py、js，或者直接写一行命令。" : "用系统默认方式打开。";
+        }
+        var kind = Ui.Chips("PaperChip", [(false, "快捷方式"), (true, "脚本或命令")], isScript, v => { isScript = v; Update(); });
+        target.TextChanged += (_, _) =>
+        {
+            // 填了脚本文件就自动切到“脚本或命令”
+            if (item is null && !isScript && ItemFactory.InferType(target.Text.Trim('"')) == ItemTypes.Script) ((RadioButton)kind.Children[1]).IsChecked = true;
+            else Update();
+        };
+        Update();
+
+        void Save()
+        {
+            if (string.IsNullOrWhiteSpace(target.Text)) { target.Focus(); return; }
+            void Fill(Item i)
+            {
+                i.Args = string.IsNullOrWhiteSpace(args.Text) ? null : args.Text.Trim();
+                i.Icon = string.IsNullOrWhiteSpace(icon.Text) ? null : icon.Text.Trim();
+                i.WorkDir = isScript && !string.IsNullOrWhiteSpace(workDir.Text) ? workDir.Text.Trim() : null;
+                i.AllowApi = isScript && allow.IsChecked == true;
+            }
+            TryConfig(() =>
+            {
+                var type = isScript ? ItemTypes.Script : null;
+                if (item is null)
+                {
+                    var added = _hub.AddItem(target.Text, name.Text, group, type, Fill);
+                    CloseSheet();
+                    ShowToast($"已添加 {added.Name}");
+                    return;
+                }
+                _icons.Forget(item);
+                _hub.UpdateConfig(c =>
+                {
+                    var i = c.Items.First(x => x.Id == item.Id);
+                    var changed = i.Target != target.Text.Trim() || isScript != (i.Type == ItemTypes.Script);
+                    i.Target = isScript ? target.Text.Trim() : LauncherHub.NormalizeTarget(target.Text);
+                    if (changed) i.Type = type ?? ItemFactory.InferType(i.Target);
+                    i.Name = string.IsNullOrWhiteSpace(name.Text) ? ItemFactory.SuggestName(i.Target) : name.Text.Trim();
+                    i.Group = group;
+                    Fill(i);
+                });
+                CloseSheet();
+            });
+        }
+
+        var body = new StackPanel
+        {
+            Children =
+            {
+                Ui.Field("类型", new StackPanel { Children = { kind, hint } }),
+                Ui.Field("网址、路径或命令", new DockPanel { Children = { browse.Dock(Dock.Right), target } }),
+                Ui.Field("名称", name),
+                runnable,
+                Ui.Field("放到分区", Ui.Chips("PaperChip", _hub.Config.Groups.Select(g => (g.Id, g.Name)), group, v => group = v)),
+                Ui.Field("图标", icon),
+            },
+        };
+        body.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && e.OriginalSource is TextBox) { e.Handled = true; Save(); } };
+        OpenSheet(item is null ? "添加" : "编辑 " + item.Name, 360, Scroll(body), Footer(item is null ? "添加" : "保存", Save, null));
+        FocusLater(target);
+    }
+
+    // ---------- 脚本输出 ----------
+
+    private void OpenRunSheet(ScriptRun run)
+    {
+        var text = new TextBox
+        {
+            IsReadOnly = true, BorderThickness = new Thickness(0), Background = Palette.Ink, Foreground = Palette.Brush("#E6EEF2"),
+            FontFamily = Palette.Mono, FontSize = 12.5, Padding = new Thickness(14, 12, 6, 12), TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, IsUndoEnabled = false,
+        };
+        var status = Ui.Text("", 12.5, Palette.InkDim);
+        var button = Ui.Button("PaperButton", "停止", () => { });
+        button.Click += (_, _) =>
+        {
+            if (_shownRun is not { } r) return;
+            if (r.Running) ScriptRunner.Stop(r);
+            else if (_hub.FindItem(r.ItemId) is { } item) OpenRunSheet(_hub.Scripts.Start(item));
+        };
+        var copy = Ui.Button("GhostButton", "复制输出", () => { Copy(text.Text); ShowToast("已复制"); });
+        OpenSheet(run.Name, Math.Min(620, ActualWidth - 90), new Border { Margin = new Thickness(12, 0, 12, 0), CornerRadius = new CornerRadius(8), Background = Palette.Ink, Child = text },
+            new DockPanel { LastChildFill = true, Children = { button.Dock(Dock.Right), copy.Margin(0, 0, 8).Dock(Dock.Right), status } });
+        (_shownRun, _runText, _runStatus, _runButton, _runVersion) = (run, text, status, button, -1);
+        RefreshRunSheet();
+        FocusLater(button);
+    }
+
+    /// <summary>面板开着时每秒刷新一次，没有新输出就不动。</summary>
+    public void RefreshRunSheet()
+    {
+        if (_shownRun is not { } r || _runText is null) return;
+        var took = (r.Finished ?? DateTime.Now) - r.Started;
+        _runStatus!.Text = r.Running ? $"运行中，{took.TotalSeconds:0} 秒"
+            : r.Stopped ? "已停止"
+            : r.ExitCode == 0 ? $"完成，用时 {took.TotalSeconds:0.0} 秒" : $"失败，退出码 {r.ExitCode}";
+        _runStatus.Foreground = !r.Running && !r.Stopped && r.ExitCode != 0 ? Palette.Danger : Palette.InkDim;
+        _runButton!.Content = r.Running ? "停止" : "再运行一次";
+        if (r.Version == _runVersion) return;
+        _runVersion = r.Version;
+        _runText.Text = r.Output();
+        _runText.ScrollToEnd();
+    }
+
+    private static void Copy(string text)
+    {
+        try { Clipboard.SetDataObject(text, copy: true); }
+        catch (System.Runtime.InteropServices.COMException) { } // 剪贴板正被别的程序占着
+    }
+
+    // ---------- 纪念日 ----------
+
+    private void RefreshAnniversary()
+    {
+        var a = _hub.Widgets.Load()["anniversary"] as JsonObject;
+        var title = a?["title"]?.ToString() is { Length: > 0 } s ? s : "纪念日";
+        var has = DateOnly.TryParseExact(a?["date"]?.ToString(), "yyyy-MM-dd", out var date);
+        var days = Today.DayNumber - date.DayNumber;
+
+        var number = new TextBlock { Foreground = Palette.Text, Margin = new Thickness(0, 4, 0, 2) };
+        if (has)
+        {
+            number.Inlines.Add(new System.Windows.Documents.Run(Math.Abs(days).ToString("N0")) { FontFamily = Palette.Digits, FontSize = 32 });
+            number.Inlines.Add(new System.Windows.Documents.Run(days >= 0 ? "  天" : "  天后") { FontSize = 12, Foreground = Palette.TextDim });
+        }
+        else number.Inlines.Add(new System.Windows.Documents.Run("设置日子") { FontSize = 18 });
+        Anniversary.Content = new StackPanel
+        {
+            Children =
+            {
+                Ui.Text(title, 13, bold: true), number,
+                Ui.Text(!has ? "点这里填标题和日期" : days >= 0 ? $"始于 {date.ToString("yyyy年M月d日", Zh)}" : $"{date.ToString("yyyy年M月d日", Zh)} 到来", 12, Palette.TextDim),
+            },
+        };
+    }
+
+    private void OpenAnniversarySheet()
+    {
+        var all = _hub.Widgets.Load().AsObject();
+        var a = all["anniversary"] as JsonObject;
+        var title = Ui.Input("PaperInput", "例如 在一起", a?["title"]?.ToString() ?? "");
+        var date = Ui.Input("PaperInput", "例如 2023-05-20", a?["date"]?.ToString() ?? "");
+        void Save()
+        {
+            var ok = DateOnly.TryParseExact(date.Text.Trim(), ["yyyy-M-d", "yyyy/M/d", "yyyy年M月d日"], Zh, System.Globalization.DateTimeStyles.None, out var d);
+            if (!ok && date.Text.Trim().Length > 0) { ShowToast("日期要写成 2023-05-20 这样", true); return; }
+            all["anniversary"] = new JsonObject { ["title"] = title.Text.Trim(), ["date"] = ok ? d.ToString("yyyy-MM-dd") : "" };
+            if (!_hub.Widgets.TrySave(all, out var error)) { ShowToast(error!, true); return; }
+            CloseSheet();
+            RefreshAnniversary();
+        }
+        var body = new StackPanel { Children = { Ui.Field("标题", title), Ui.Field("日期", date) } };
+        body.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Save(); } };
+        OpenSheet("纪念日", 340, Scroll(body), Footer("保存", Save, null));
+        FocusLater(title);
+    }
+
+    // ---------- 设置 ----------
+
+    private void OpenSettingsSheet()
+    {
+        var s = _hub.Config.Settings;
+        TextBlock Note(string text)
+        {
+            var t = Ui.Text(text, 11.5, Palette.InkDim).Margin(0, 6);
+            t.TextWrapping = TextWrapping.Wrap;
+            return t;
+        }
+
+        // 窗口大小
+        var size = Ui.Chips("PaperChip", [((860, 540), "小"), ((960, 600), "中"), ((1120, 700), "大"), ((1280, 800), "特大")], (s.WindowWidth, s.WindowHeight),
+            v => { SaveSettings(x => (x.WindowWidth, x.WindowHeight) = v); ApplyGeometry(); });
+        var iconSize = Ui.Chips("PaperChip", [(48, "小"), (56, "中"), (64, "大")], s.IconSize, v => SaveSettings(x => x.IconSize = v));
+
+        // 背景
+        var pick = Ui.Button("PaperButton", "选图片…", () =>
+        {
+            var d = new OpenFileDialog { Title = "选择背景图片", Filter = "图片|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif;*.tif;*.tiff;*.heic|所有文件|*.*" };
+            if (RunModal(() => d.ShowDialog(this)) != true) return;
+            TryConfig(() =>
+            {
+                var saved = Wallpapers.Import(_hub.ConfigFile.DataDirectory, d.FileName);
+                SaveSettings(x => x.Wallpaper = saved);
+            });
+        });
+        var reset = Ui.Button("PaperButton", "用内置远山", () => SaveSettings(x => x.Wallpaper = "")).Margin(8);
+        var scene = Ui.Chips("PaperChip", [("auto", "跟随时间"), ("dawn", "清晨"), ("day", "白天"), ("dusk", "黄昏"), ("night", "夜晚")], s.Scene,
+            v => SaveSettings(x => { x.Scene = v; x.Wallpaper = ""; })).Margin(0, 9);
+        var dim = new Slider { Minimum = 0, Maximum = 0.8, Value = s.WallpaperDim, SmallChange = 0.05, LargeChange = 0.1, IsMoveToPointEnabled = true };
+        dim.ValueChanged += (_, _) => Dim.Opacity = dim.Value; // 先预览
+        void SaveDim() { if (Math.Abs(dim.Value - _hub.Config.Settings.WallpaperDim) > 0.001) SaveSettings(x => x.WallpaperDim = Math.Round(dim.Value, 2)); }
+        dim.PreviewMouseUp += (_, _) => Dispatcher.BeginInvoke(SaveDim);
+        dim.KeyUp += (_, _) => SaveDim();
+
+        // AI 接口
+        var api = _app.Api;
+        var apiOn = new CheckBox { Style = Ui.Style("PaperCheck"), Content = "允许 AI 和其他程序调用", IsChecked = s.Api.Enabled };
+        var apiNote = Note("");
+        void ApiState() => apiNote.Text = api.Error ?? (api.Running
+            ? $"只在本机可用，每次调用都要带令牌。地址 http://127.0.0.1:{api.Port}，MCP 在 /mcp。" : "已关闭。");
+        apiOn.Click += (_, _) => { SaveSettings(x => x.Api.Enabled = apiOn.IsChecked == true); _app.ApplyApi(); ApiState(); };
+        ApiState();
+        var copyCommand = Ui.Button("PaperButton", "复制 Claude Code 接入命令", () =>
+        {
+            Copy($"claude mcp add --scope user --transport http mylauncher http://127.0.0.1:{s.Api.Port}/mcp --header \"Authorization: Bearer {api.Token}\"");
+            ShowToast("已复制，粘贴到终端运行一次就能用");
+        });
+        var copyToken = Ui.Button("PaperButton", "复制令牌", () => { Copy(api.Token); ShowToast("已复制"); }).Margin(8);
+        var newToken = Ui.Button("GhostButton", "换一个令牌", () => { api.ResetToken(); ShowToast("已换新令牌，旧的不能再用，接入过的 AI 要重新配置"); }).Margin(-8, 6);
+        newToken.HorizontalAlignment = HorizontalAlignment.Left;
+
+        // 其他
+        var autostart = new CheckBox { Style = Ui.Style("PaperCheck"), Content = "开机自动启动", IsChecked = Autostart.Enabled };
+        autostart.Click += (_, _) => { if (!Autostart.Set(autostart.IsChecked == true)) ShowToast("没能写入开机启动项", true); };
+        var blur = new CheckBox { Style = Ui.Style("PaperCheck"), Content = "点到别的窗口时自动收起", IsChecked = s.HideOnBlur, Margin = new Thickness(0, 10, 0, 0) };
+        blur.Click += (_, _) => SaveSettings(x => x.HideOnBlur = blur.IsChecked == true);
+        var config = Ui.Button("PaperButton", "打开 config.json", _app.OpenConfigFile);
+        var folder = Ui.Button("PaperButton", "打开数据文件夹", _app.OpenDataFolder).Margin(8);
+
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        var body = new StackPanel
+        {
+            Children =
+            {
+                Ui.Field("窗口大小", size), Ui.Field("图标大小", iconSize),
+                Ui.Field("背景", new StackPanel { Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { pick, reset } }, scene } }),
+                Ui.Field("背景暗度，图片太亮时调高", dim),
+                Ui.Field("AI 接口", new StackPanel { Children = { apiOn, apiNote, new WrapPanel { Margin = new Thickness(0, 9, 0, 0), Children = { copyCommand, copyToken } }, newToken } }),
+                Ui.Field("启动和收起", new StackPanel { Children = { autostart, blur, Note($"{s.Hotkeys.TogglePanel} 呼出或收起，热键和分区在 config.json 里改，保存后自动生效。") } }),
+                Ui.Field("数据", new StackPanel { Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { config, folder } }, Note($"现在占用内存 {me.WorkingSet64 / 1048576.0:0} MB，收起 20 秒后会释放界面。") } }),
+            },
+        };
+        OpenSheet("设置", 380, Scroll(body));
+    }
+}

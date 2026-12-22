@@ -3,28 +3,26 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <!-- 用 WinForms 的 NotifyIcon 做托盘图标，System.Drawing 提取程序图标 -->
-    <UseWindowsForms>true</UseWindowsForms>
-    <!-- WPF 和 WinForms 同名类型太多，关掉隐式 using，全部显式写 -->
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>MyLauncher</AssemblyName>
     <RootNamespace>Launcher.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- 允许在非 Windows 机器上编译检查（运行仍然只能在 Windows） -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <!-- LibraryImport 生成的互操作代码需要 -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- DPI 由 app.manifest 按 WPF 的方式声明（PerMonitorV2），WinForms 这条提示不适用 -->
-    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+
+    <!-- 省内存：不开后台回收线程，不收集运行时优化数据 -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <!-- 回收时更积极地把内存还给系统（0 到 9） -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Launcher.Core\Launcher.Core.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <!-- 工作台界面（HTML/CSS/JS），原样复制到输出目录，由 WebView2 加载 -->
-    <None Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,3 @@
-using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -10,11 +9,9 @@ namespace Launcher.Core.Services;
 /// <summary>
 /// 本机接口：REST（/api/...）和 MCP（/mcp）。
 /// 只监听 127.0.0.1，每个请求都要带令牌，并拒绝网页发来的请求。
-/// 用系统自带的 HttpListener，不引入 ASP.NET，几乎不占内存。
 /// </summary>
 public sealed class ApiServer(LauncherHub hub) : IDisposable
 {
-    private const int MaxBody = 256 * 1024;
     private static readonly JsonSerializerOptions Out = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -22,11 +19,11 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
     };
 
     private readonly ApiTools _tools = new(hub);
-    private HttpListener? _listener;
+    private MiniHttpServer? _server;
     private string _token = "";
 
     public int Port { get; private set; }
-    public bool Running => _listener is { IsListening: true };
+    public bool Running => _server is not null;
     public string? Error { get; private set; }
     public string TokenPath => Path.Combine(hub.ConfigFile.DataDirectory, "api-token.txt");
     public string Token => _token.Length > 0 ? _token : _token = LoadToken();
@@ -41,15 +38,10 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
         try
         {
             _token = LoadToken();
-            var l = new HttpListener { IgnoreWriteExceptions = true };
-            l.Prefixes.Add($"http://127.0.0.1:{port}/");
-            l.Prefixes.Add($"http://localhost:{port}/");
-            l.Start();
-            _listener = l;
+            _server = new MiniHttpServer(port, HandleAsync);
             Port = port;
-            _ = LoopAsync(l);
         }
-        catch (Exception ex) when (ex is HttpListenerException or IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException)
         {
             Error = $"端口 {port} 打不开：{ex.Message}";
         }
@@ -57,8 +49,8 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
 
     private void Stop()
     {
-        try { _listener?.Close(); } catch (ObjectDisposedException) { }
-        _listener = null;
+        _server?.Dispose();
+        _server = null;
     }
 
     public void ResetToken()
@@ -75,92 +67,58 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
         return token;
     }
 
-    private async Task LoopAsync(HttpListener listener)
+    private async Task<HttpReply> HandleAsync(HttpRequest request)
     {
-        while (listener.IsListening)
-        {
-            HttpListenerContext ctx;
-            try { ctx = await listener.GetContextAsync().ConfigureAwait(false); }
-            catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException) { return; }
-            _ = Task.Run(() => HandleAsync(ctx));
-        }
-    }
-
-    private async Task HandleAsync(HttpListenerContext ctx)
-    {
+        JsonNode? result;
+        var status = 200;
         try
         {
-            JsonNode? result;
-            var status = 200;
-            try
-            {
-                Check(ctx.Request);
-                var path = ctx.Request.Url!.AbsolutePath.TrimEnd('/');
-                result = path == "/mcp" ? await McpAsync(ctx.Request).ConfigureAwait(false) : await RestAsync(ctx.Request, path).ConfigureAwait(false);
-                if (result is null) status = 202; // MCP 通知不需要内容
-            }
-            catch (ApiException ex) { status = ex.Status; result = Error1(ex.Message); }
-            catch (ArgumentException ex) { status = 400; result = Error1(ex.Message); }
-            catch (JsonException) { status = 400; result = Error1("请求内容不是有效的 JSON"); }
-            catch (Exception ex) { status = 500; result = Error1(ex.Message); }
-
-            var resp = ctx.Response;
-            resp.StatusCode = status;
-            if (status == 401) resp.AddHeader("WWW-Authenticate", "Bearer");
-            if (status == 405) resp.AddHeader("Allow", "POST");
-            if (result is not null)
-            {
-                var bytes = Encoding.UTF8.GetBytes(result.ToJsonString(Out));
-                resp.ContentType = "application/json; charset=utf-8";
-                resp.ContentLength64 = bytes.Length;
-                await resp.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
-            }
-            resp.Close();
+            Check(request);
+            var path = request.Path.TrimEnd('/');
+            result = path == "/mcp" ? await McpAsync(request).ConfigureAwait(false) : await RestAsync(request, path).ConfigureAwait(false);
+            if (result is null) status = 202; // MCP 通知不需要内容
         }
-        catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException or InvalidOperationException) { }
+        catch (ApiException ex) { status = ex.Status; result = Error1(ex.Message); }
+        catch (ArgumentException ex) { status = 400; result = Error1(ex.Message); }
+        catch (JsonException) { status = 400; result = Error1("请求内容不是有效的 JSON"); }
+        catch (Exception ex) { status = 500; result = Error1(ex.Message); }
+
+        var body = result is null ? null : Encoding.UTF8.GetBytes(result.ToJsonString(Out));
+        return status switch
+        {
+            401 => new HttpReply(status, body, ("WWW-Authenticate", "Bearer")),
+            405 => new HttpReply(status, body, ("Allow", "POST")),
+            _ => new HttpReply(status, body),
+        };
     }
 
     private static JsonObject Error1(string message) => new() { ["error"] = message };
 
-    private void Check(HttpListenerRequest r)
+    private void Check(HttpRequest r)
     {
         // 浏览器里的网页发请求会带 Origin；Host 不是本机说明域名被指到了 127.0.0.1
-        if (r.Headers["Origin"] is not null) throw new ApiException(403, "不接受网页发来的请求");
-        if (r.UserHostName is not { } host || host.Split(':')[0] is not ("127.0.0.1" or "localhost")) throw new ApiException(403, "只接受本机请求");
-        var given = r.Headers["Authorization"] is { } h && h.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? h[7..].Trim() : "";
+        if (r.Headers.ContainsKey("Origin")) throw new ApiException(403, "不接受网页发来的请求");
+        if (!r.Headers.TryGetValue("Host", out var host) || host.Split(':')[0] is not ("127.0.0.1" or "localhost")) throw new ApiException(403, "只接受本机请求");
+        var given = r.Headers.TryGetValue("Authorization", out var h) && h.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? h[7..].Trim() : "";
         if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(Token)))
             throw new ApiException(401, "令牌不对。请求头要带 Authorization: Bearer <令牌>，令牌在启动器的设置里复制。");
     }
 
-    private static async Task<JsonNode?> BodyAsync(HttpListenerRequest r)
-    {
-        if (!r.HasEntityBody) return null;
-        if (r.ContentLength64 > MaxBody) throw new ApiException(413, "请求内容太大");
-        using var ms = new MemoryStream();
-        var buffer = new byte[8192];
-        int n;
-        while ((n = await r.InputStream.ReadAsync(buffer).ConfigureAwait(false)) > 0)
-        {
-            ms.Write(buffer, 0, n);
-            if (ms.Length > MaxBody) throw new ApiException(413, "请求内容太大");
-        }
-        return ms.Length == 0 ? null : JsonNode.Parse(ms.ToArray()); // 固定按 UTF-8
-    }
+    private static JsonNode? Body(HttpRequest r) => r.Body.Length == 0 ? null : JsonNode.Parse(r.Body); // 固定按 UTF-8
 
     // ---------- REST ----------
 
-    private async Task<JsonNode> RestAsync(HttpListenerRequest r, string path)
+    private async Task<JsonNode> RestAsync(HttpRequest r, string path)
     {
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString).ToArray();
         if (parts.Length == 0 || parts[0] != "api") throw new ApiException(404, "没有这个地址，看 /api");
-        var body = r.HttpMethod == "GET" ? null : await BodyAsync(r).ConfigureAwait(false);
+        var body = r.Method == "GET" ? null : Body(r);
         var args = body switch { null => new JsonObject(), JsonObject o => o, _ => throw new ApiException(400, "请求内容要是 JSON 对象") };
-        foreach (var key in r.QueryString.AllKeys)
-            if (key is not null) args[key] = r.QueryString[key];
+        foreach (var (key, value) in r.Query) args[key] = value;
 
         var id = parts.Length > 2 ? parts[2] : null;
         if (id is not null) args["id"] = id;
-        var route = $"{r.HttpMethod} {string.Join('/', parts.Select((p, i) => i == 2 ? "{id}" : p))}";
+        var route = $"{r.Method} {string.Join('/', parts.Select((p, i) => i == 2 ? "{id}" : p))}";
         var tool = route switch
         {
             "GET api" => null,
@@ -177,7 +135,7 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
             "POST api/items/{id}/run" => "run_script",
             "GET api/runs/{id}" => "get_run",
             "POST api/notify" => "notify",
-            _ => throw new ApiException(404, $"没有这个接口：{r.HttpMethod} {path}，看 GET /api"),
+            _ => throw new ApiException(404, $"没有这个接口：{r.Method} {path}，看 GET /api"),
         };
         return tool is null ? Index() : await _tools.CallAsync(tool, args).ConfigureAwait(false);
     }
@@ -195,10 +153,10 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
 
     // ---------- MCP（Streamable HTTP，无会话） ----------
 
-    private async Task<JsonNode?> McpAsync(HttpListenerRequest r)
+    private async Task<JsonNode?> McpAsync(HttpRequest r)
     {
-        if (r.HttpMethod != "POST") throw new ApiException(405, "MCP 只支持 POST");
-        var body = await BodyAsync(r).ConfigureAwait(false);
+        if (r.Method != "POST") throw new ApiException(405, "MCP 只支持 POST");
+        var body = Body(r);
         if (body is JsonArray batch)
         {
             var replies = new JsonArray();

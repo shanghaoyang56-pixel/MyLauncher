@@ -192,9 +192,10 @@ public sealed class ConfigService
     /// </summary>
     public void Save(LauncherConfig config)
     {
-        var json = JsonSerializer.Serialize(config, JsonOptions);
-        WriteAtomic(ConfigPath, json);
+        WriteAtomic(ConfigPath, ToJson(config));
     }
+
+    public static string ToJson(LauncherConfig config) => JsonSerializer.Serialize(config, JsonOptions);
 
     /// <summary>某个分区要显示的条目：先是钉住的（按钉住顺序），再是 group 等于它的条目（按配置顺序）。</summary>
     public static IReadOnlyList<Item> ItemsForGroup(LauncherConfig config, string groupId)
