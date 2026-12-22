@@ -124,18 +124,18 @@ public partial class MainWindow
             if (image is not null)
             {
                 box.Background = Brushes.White;
+                box.BorderBrush = Palette.Line;
                 if (c.Full) box.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
                 else box.Child = new Image { Source = image, Width = size * part, Height = size * part };
                 return box;
             }
         }
-        var (back, fore) = Palette.ForName(item.Name);
-        box.Background = back;
-        if (item.Type == ItemTypes.Script) box.Child = Icons.Draw(Icons.Script, size * 0.5, fore, 1.9);
+        box.Background = Palette.ForName(item.Name);
+        if (item.Type == ItemTypes.Script) box.Child = Icons.Draw(Icons.Script, size * 0.5, Palette.Text, 1.9);
         else
         {
             var first = item.Name.Length > 0 ? System.Globalization.StringInfo.GetNextTextElement(item.Name).ToUpperInvariant() : "?";
-            var t = Ui.Text(first, size * 0.4, fore, bold: true);
+            var t = Ui.Text(first, size * 0.4, Palette.Text, bold: true);
             t.HorizontalAlignment = HorizontalAlignment.Center;
             box.Child = t;
         }
@@ -220,11 +220,9 @@ public partial class MainWindow
     private void RefreshSearchBar()
     {
         var engine = Engines.FirstOrDefault(e => e.Id == _hub.Config.Settings.SearchEngine, Engines[0]);
-        var name = Ui.Text(engine.Name, 12.5, Palette.Accent, bold: true);
-        EngineButton.Content = name;
-        EngineButton.ToolTip = "切换搜索引擎";
-        SearchBox.Tag = "搜索快捷方式、任务或网页，+ 开头直接记任务";
-        HotkeyHint.Text = _hub.Config.Settings.Hotkeys.TogglePanel;
+        EngineButton.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Icons.Draw(Icons.Search, 18, Palette.InkDim, 1.9), Icons.Draw(Icons.Chevron, 12, Palette.InkDim, 2.2).Margin(3) } };
+        EngineButton.ToolTip = $"现在用{engine.Name}，点击切换";
+        SearchBox.Tag = "输入搜索内容，+ 开头记任务";
     }
 
     private static int Score(Item item, string q)

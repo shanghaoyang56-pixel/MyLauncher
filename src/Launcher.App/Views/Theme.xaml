@@ -110,11 +110,12 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="B" Background="Transparent" BorderThickness="2" BorderBrush="Transparent" CornerRadius="12" Margin="-2">
-                        <ContentPresenter x:Name="C" />
+                        <ContentPresenter x:Name="C" RenderTransformOrigin="0.5,0.4"><ContentPresenter.RenderTransform><ScaleTransform /></ContentPresenter.RenderTransform></ContentPresenter>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="C" Property="RenderTransform"><Setter.Value><TranslateTransform Y="-2" /></Setter.Value></Setter>
+                            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleX)" To="1.07" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)" To="1.07" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                            <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#CCFFFFFF" /></Trigger>
                         <Trigger Property="IsPressed" Value="True"><Setter TargetName="C" Property="Opacity" Value="0.8" /></Trigger>

@@ -56,9 +56,9 @@ public partial class MainWindow
         // 标题行
         var back = Ui.IconButton("GlassButton", Icons.Back, 32, 18, "回到任务", () => { _planId = null; RefreshPage(); });
         var state = Ui.Text(t.IsDone ? "已完成" : draft ? "草稿，等你确认" : $"{done} / {t.Steps.Count} 步", 12.5, draft && !t.IsDone ? Palette.Priority[2] : Palette.TextDim);
-        var head = new Border
+        var head = new Frost
         {
-            Background = Palette.Glass, BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(4, 3, 14, 3),
+            BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(4, 3, 14, 3),
             Child = new DockPanel { Children = { back.Dock(Dock.Left), state.Margin(12).Dock(Dock.Right), Ui.Text(t.Title, 15, bold: true).Margin(6) } },
         };
         TaskPage.Children.Add(head.Dock(Dock.Top));
@@ -127,9 +127,9 @@ public partial class MainWindow
         return t;
     }
 
-    private static Border Card(UIElement child, bool strong = false) => new()
+    private static Border Card(UIElement child, bool strong = false) => new Frost
     {
-        Background = Palette.Glass, BorderBrush = strong ? Palette.Priority[2] : Palette.GlassEdge, BorderThickness = new Thickness(1),
+        BorderBrush = strong ? Palette.Priority[2] : Palette.GlassEdge, BorderThickness = new Thickness(1),
         CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 12, 10), Margin = new Thickness(0, 0, 0, 8), Child = child,
     };
 

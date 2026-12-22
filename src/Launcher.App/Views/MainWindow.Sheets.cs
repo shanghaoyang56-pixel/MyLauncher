@@ -36,6 +36,7 @@ public partial class MainWindow
         Sheet.Height = double.NaN;
         Sheet.Margin = new Thickness(24);
         Sheet.Child = content;
+        if (SheetLayer.Visibility != Visibility.Visible) FadeIn(SheetLayer);
         SheetLayer.Visibility = Visibility.Visible;
         ShowRail(false);
         KeyboardNavigation.SetTabNavigation(Sheet, KeyboardNavigationMode.Cycle);

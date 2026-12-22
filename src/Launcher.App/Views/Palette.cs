@@ -4,7 +4,8 @@ namespace Launcher.App.Views;
 public static class Palette
 {
     public static readonly Brush Glass = Brush("#80181A1E");        // 壁纸上的面板：偏深，白字在任何图片上都看得清
-    public static readonly Brush GlassEdge = Brush("#1FFFFFFF");        // 夜晚背景很暗，靠这道边把面板分出来
+    public static readonly Brush Tint = Brush("#6B15171B");         // 毛玻璃上盖的深色
+    public static readonly Brush GlassEdge = Brush("#26FFFFFF");        // 夜晚背景很暗，靠这道边把面板分出来
     public static readonly Brush GlassHover = Brush("#24FFFFFF");
     public static readonly Brush GlassInput = Brush("#1FFFFFFF");
     public static readonly Brush Text = Brush("#FFFFFF");
@@ -36,26 +37,24 @@ public static class Palette
         return b;
     }
 
-    // 名字算出一个稳定的色相，没有图标的条目用它：实色底、白字
-    private static readonly double[] Hues = [212, 232, 262, 330, 352, 18, 36, 152, 176, 194];
-    public static (Brush Back, Brush Fore) ForName(string name)
+    // 没有图标的条目按名字固定分到一组颜色。压低了饱和度，一整片放在一起也不抢壁纸
+    private static readonly Brush[] Tiles = new[]
+    {
+        ("#6C8CC4", "#4A68A3"), ("#5FA39D", "#3E7F7B"), ("#7FA67A", "#5B8259"), ("#C9A460", "#A58040"), ("#CB8768", "#A8644A"),
+        ("#BF7389", "#9A526B"), ("#957AB5", "#725896"), ("#7C8EA3", "#596B81"), ("#7480C0", "#525C9E"), ("#6BA0BD", "#467C9B"),
+    }.Select(p =>
+    {
+        Color C(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+        Brush g = new LinearGradientBrush(C(p.Item1), C(p.Item2), 90);
+        g.Freeze();
+        return g;
+    }).ToArray();
+
+    public static Brush ForName(string name)
     {
         uint h = 0;
         foreach (var r in name.EnumerateRunes()) h = h * 31 + (uint)r.Value;
-        var hue = Hues[h % Hues.Length];
-        return (Hsl(hue, 0.48, 0.47), Text);
-    }
-
-    private static Brush Hsl(double h, double s, double l)
-    {
-        double F(double n)
-        {
-            var k = (n + h / 30) % 12;
-            return l - s * Math.Min(l, 1 - l) * Math.Max(-1, Math.Min(Math.Min(k - 3, 9 - k), 1));
-        }
-        var b = new SolidColorBrush(Color.FromRgb((byte)(F(0) * 255), (byte)(F(8) * 255), (byte)(F(4) * 255)));
-        b.Freeze();
-        return b;
+        return Tiles[(h ^ h >> 7) % Tiles.Length];
     }
 }
 
@@ -63,6 +62,7 @@ public static class Palette
 public static class Icons
 {
     private const string Plugin = "M4 6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z M13 6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z M4 15a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z M13 15a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z";
+    public const string Chevron = "M7 10l5 5 5-5";
     public const string Plus = "M12 5v14 M5 12h14";
     public const string Check = "M5 12.5l4.5 4.5 9.5-9.5";
     public const string Close = "M6 6l12 12 M18 6l-12 12";

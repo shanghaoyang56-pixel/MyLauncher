@@ -45,17 +45,21 @@ public sealed class Scenery : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        double w = ActualWidth, h = ActualHeight;
-        if (w <= 0 || h <= 0) return;
-        var c = ColorsFor(_phase).Select(s => (Color)ColorConverter.ConvertFromString(s)).ToArray();
+        if (ActualWidth > 0 && ActualHeight > 0) Draw(dc, new Rect(0, 0, ActualWidth, ActualHeight), _phase);
+    }
+
+    public static void Draw(DrawingContext dc, Rect area, string phase)
+    {
+        double w = area.Width, h = area.Height;
+        var c = ColorsFor(phase).Select(s => (Color)ColorConverter.ConvertFromString(s)).ToArray();
 
         // 铺满窗口，左右居中、底边对齐
         var scale = Math.Max(w / W, h / H);
-        dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h)));
-        dc.PushTransform(new MatrixTransform(scale, 0, 0, scale, (w - W * scale) / 2, h - H * scale));
+        dc.PushClip(new RectangleGeometry(area));
+        dc.PushTransform(new MatrixTransform(scale, 0, 0, scale, area.X + (w - W * scale) / 2, area.Y + h - H * scale));
 
         dc.DrawRectangle(new LinearGradientBrush([new(c[0], 0), new(c[1], 0.45), new(c[2], 0.78)], 90), null, new Rect(0, 0, W, H));
-        if (_phase == "night")
+        if (phase == "night")
         {
             var star = Palette.Brush("#B3FFFFFF");
             for (var i = 0; i < Stars.Length; i += 3)

@@ -126,6 +126,7 @@ public partial class MainWindow : Window
         var show = near && SheetLayer.Visibility != Visibility.Visible || _hub.Config.Settings.Sidebar == "always";
         if (show == RailHost.IsVisible) return;
         RailHost.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show) FadeIn(RailHost);
         RailHint.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -184,6 +185,7 @@ public partial class MainWindow : Window
 
         var path = Wallpapers.Resolve(_hub.ConfigFile.DataDirectory, s.Wallpaper);
         var key = path is null ? null : $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}|{s.WindowWidth}x{s.WindowHeight}";
+        UpdateFrost();
         if (key == _wallpaperShown) return;
         _wallpaperShown = key;
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
@@ -191,7 +193,27 @@ public partial class MainWindow : Window
         var ok = Wallpaper.Source is not null;
         Wallpaper.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
         Scene.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
+        UpdateFrost();
         if (!ok && !string.IsNullOrWhiteSpace(s.Wallpaper)) ShowToast("背景图片打不开，先用内置的远山", true);
+    }
+
+    private void UpdateFrost()
+    {
+        var s = _hub.Config.Settings;
+        var size = new Size(s.WindowWidth, s.WindowHeight);
+        if (Wallpaper.Source is System.Windows.Media.Imaging.BitmapSource image)
+        {
+            var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+            Frost.Update((dc, r) => dc.DrawRectangle(brush, null, r), size, s.WallpaperDim);
+        }
+        else Frost.Update((dc, r) => Scenery.Draw(dc, r, Scene.Phase), size, s.WallpaperDim);
+    }
+
+    /// <summary>弹窗和分区栏出现时的淡入，时间很短，只是不突兀。</summary>
+    private static void FadeIn(UIElement e, int ms = 130)
+    {
+        if (!SystemParameters.ClientAreaAnimation) return; // 跟随系统的“减少动画”
+        e.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(ms)) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
     }
 
     private static readonly System.Globalization.CultureInfo Zh = System.Globalization.CultureInfo.GetCultureInfo("zh-CN");
@@ -201,7 +223,7 @@ public partial class MainWindow : Window
         var now = DateTime.Now;
         if (_dial.Show(now))
         {
-            if (_hub.Config.Settings.Scene == "auto") Scene.Phase = Scenery.PhaseAt(now);
+            if (_hub.Config.Settings.Scene == "auto") { Scene.Phase = Scenery.PhaseAt(now); UpdateFrost(); }
         }
         RefreshRunSheet();
     }

@@ -15,14 +15,17 @@
             <Grid.RowDefinitions><RowDefinition Height="92" /><RowDefinition /></Grid.RowDefinitions>
 
             <ScrollViewer x:Name="GridScroll" Grid.Row="1" Margin="-13,0" VerticalScrollBarVisibility="Hidden" Focusable="False">
-                <v:TilePanel x:Name="Tiles" Margin="0,4,0,24" KeyboardNavigation.DirectionalNavigation="Contained" />
+                <!-- 底部淡出，不生硬切断 -->
+                <ScrollViewer.OpacityMask>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Offset="0.88" Color="Black" /><GradientStop Offset="1" Color="Transparent" /></LinearGradientBrush>
+                </ScrollViewer.OpacityMask>
+                <v:TilePanel x:Name="Tiles" Margin="0,4,0,56" KeyboardNavigation.DirectionalNavigation="Contained" />
             </ScrollViewer>
             <DockPanel x:Name="TaskPage" Grid.Row="1" MaxWidth="720" Margin="0,0,0,22" Visibility="Collapsed" />
 
-            <Border x:Name="SearchBar" Height="44" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="12" Background="{x:Static v:Palette.Search}">
+            <Border x:Name="SearchBar" Height="44" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="14" Background="{x:Static v:Palette.Search}">
                 <DockPanel>
                     <Button x:Name="EngineButton" Style="{StaticResource GhostButton}" DockPanel.Dock="Left" Margin="7,0,0,0" Padding="8,5" VerticalAlignment="Center" />
-                    <TextBlock x:Name="HotkeyHint" DockPanel.Dock="Right" FontSize="11" Foreground="{x:Static v:Palette.InkDim}" VerticalAlignment="Center" Margin="0,0,14,0" />
                     <TextBox x:Name="SearchBox" Style="{StaticResource InputBase}" Background="Transparent" Foreground="{x:Static v:Palette.Ink}" FontSize="14" Padding="4,0" />
                 </DockPanel>
             </Border>
@@ -34,9 +37,9 @@
 
         <!-- 分区栏：默认藏起来，鼠标移到左边才出现；齿轮一直在 -->
         <Rectangle x:Name="RailHint" Width="3" Height="44" RadiusX="1.5" RadiusY="1.5" Fill="#66FFFFFF" HorizontalAlignment="Left" Margin="4,0" />
-        <Border x:Name="RailHost" Width="56" HorizontalAlignment="Left" Background="{x:Static v:Palette.Glass}" Visibility="Collapsed">
+        <v:Frost x:Name="RailHost" Width="56" HorizontalAlignment="Left" Visibility="Collapsed">
             <StackPanel x:Name="Rail" VerticalAlignment="Center" Margin="8,0" />
-        </Border>
+        </v:Frost>
         <StackPanel x:Name="RailBottom" Width="40" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,0,0,10" />
 
         <!-- 弹窗：设置、编辑任务、编辑快捷方式、脚本输出 -->

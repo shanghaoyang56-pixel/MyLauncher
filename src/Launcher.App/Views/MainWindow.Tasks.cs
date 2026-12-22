@@ -6,7 +6,7 @@ public partial class MainWindow
     private string _taskView = "today";
     private string? _taskProject;
     private StackPanel? _taskList;
-    private readonly Border _todayCard = new() { Background = Palette.Glass, BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(8, 6, 8, 8) };
+    private readonly Frost _todayCard = new() { BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(8, 6, 8, 8) };
     private StackPanel? _todayList;
     private TextBlock? _todayCount;
 
@@ -80,9 +80,9 @@ public partial class MainWindow
             _taskList = new StackPanel();
             TaskPage.Children.Add(new Grid().Dock(Dock.Top)); // 筛选行，下面填
             TaskPage.Children.Add(input.Margin(0, 10, 0, 10).Dock(Dock.Top));
-            TaskPage.Children.Add(new Border
+            TaskPage.Children.Add(new Frost
             {
-                Background = Palette.Glass, BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(8), VerticalAlignment = VerticalAlignment.Top,
+                BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(8), VerticalAlignment = VerticalAlignment.Top,
                 Child = new ScrollViewer { Content = _taskList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false },
             });
         }
@@ -144,7 +144,7 @@ public partial class MainWindow
         }
         right.Children.Add(week.Margin(10, 0, 4));
         // 深色底，浅色壁纸上也看得清
-        bar.Children.Add(new Border { Background = Palette.Glass, BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Child = new Grid { Children = { views, right } } });
+        bar.Children.Add(new Frost { BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Child = new Grid { Children = { views, right } } });
     }
 
     private string Heading(TaskItem t)
