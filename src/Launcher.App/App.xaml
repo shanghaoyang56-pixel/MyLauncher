@@ -1,0 +1,7 @@
+<Application x:Class="Launcher.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown">
+    <!-- 没有 StartupUri：程序启动后只在托盘常驻，按热键才显示面板 -->
+    <Application.Resources />
+</Application>

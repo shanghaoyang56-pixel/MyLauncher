@@ -1,0 +1,107 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Launcher.Core.Models;
+
+/// <summary>config.json 的根对象。字段名和设计文档里的格式一致。</summary>
+public sealed class LauncherConfig
+{
+    public int Version { get; set; } = 1;
+    public LauncherSettings Settings { get; set; } = new();
+
+    /// <summary>AI 服务配置，第四步才用到；第一版原样保留。</summary>
+    public List<JsonElement> AiProviders { get; set; } = [];
+
+    public List<Group> Groups { get; set; } = [];
+    public List<Item> Items { get; set; } = [];
+
+    /// <summary>不认识的字段原样保留，以后写回配置时不会丢。</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+public sealed class LauncherSettings
+{
+    public string Theme { get; set; } = "system";
+    public int Columns { get; set; } = 8;
+    public int IconSize { get; set; } = 48;
+    public bool HideOnBlur { get; set; } = true;
+    public bool StartWithWindows { get; set; } = true;
+    public HotkeySettings Hotkeys { get; set; } = new();
+    public ApiSettings Api { get; set; } = new();
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+public sealed class HotkeySettings
+{
+    public string TogglePanel { get; set; } = "Alt+Q";
+    public string QuickAsk { get; set; } = "Alt+W";
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+public sealed class ApiSettings
+{
+    public bool Enabled { get; set; } = true;
+    public int Port { get; set; } = 51888;
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+public sealed class Group
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+
+    /// <summary>Fluent 图标名（如 Home24），第二步接 WPF-UI 后才显示。</summary>
+    public string? Icon { get; set; }
+
+    /// <summary>钉在这个分区最前面的条目 id（首页常用用它）。</summary>
+    public List<string>? PinnedItems { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+public sealed class Item
+{
+    public string Id { get; set; } = "";
+    public string Group { get; set; } = "";
+    public string Name { get; set; } = "";
+
+    /// <summary>app / folder / file / url / ai-web / ai-prompt，见 <see cref="ItemTypes"/>。</summary>
+    public string Type { get; set; } = "";
+
+    public string? Target { get; set; }
+    public string? Args { get; set; }
+    public bool RunAsAdmin { get; set; }
+    public string? Hotkey { get; set; }
+    public string? Icon { get; set; }
+
+    // ai-prompt 用的字段，第四步实现
+    public string? Provider { get; set; }
+    public string? Prompt { get; set; }
+
+    /// <summary>ai-web 小窗尺寸等，第四步实现。</summary>
+    public JsonElement? Window { get; set; }
+
+    /// <summary>"api" 表示经本机接口新增，第三步实现。</summary>
+    public string? Source { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+public static class ItemTypes
+{
+    public const string App = "app";
+    public const string Folder = "folder";
+    public const string File = "file";
+    public const string Url = "url";
+    public const string AiWeb = "ai-web";
+    public const string AiPrompt = "ai-prompt";
+}
