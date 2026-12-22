@@ -12,37 +12,34 @@
   <div id="dim"></div>
 
   <div id="app">
-    <!-- 左侧分区栏 -->
-    <nav id="sidebar">
-      <div id="groups"></div>
-      <button id="settingsBtn" class="side-btn" title="设置">
-        <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
-      </button>
-    </nav>
-
-    <main id="main">
-      <!-- 搜索框 -->
+    <!-- 顶部：搜索框 + 设置 -->
+    <header id="top">
       <div id="searchWrap">
         <div id="search">
           <button id="engineBtn" title="切换搜索引擎"></button>
-          <input id="searchInput" type="text" autocomplete="off" spellcheck="false" placeholder="搜索快捷方式，回车用必应搜索" />
+          <input id="searchInput" type="text" autocomplete="off" spellcheck="false" placeholder="搜索" />
           <kbd id="hotkeyHint"></kbd>
         </div>
         <div id="engineMenu" class="menu hidden"></div>
         <div id="results" class="hidden"></div>
       </div>
+      <button id="settingsBtn" class="icon-btn" title="设置">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+      </button>
+    </header>
 
-      <!-- 小组件和快捷方式共用一张网格 -->
-      <section id="gridWrap">
-        <div id="grid"></div>
-      </section>
-    </main>
+    <div id="body">
+      <!-- 左侧分区栏，只有图标 -->
+      <nav id="sidebar"></nav>
+      <!-- 小组件一列 -->
+      <aside id="widgets"></aside>
+      <!-- 快捷方式网格 -->
+      <section id="gridWrap"><div id="grid"></div></section>
+    </div>
   </div>
 
-  <!-- 右键菜单 -->
   <div id="contextMenu" class="menu hidden"></div>
 
-  <!-- 添加快捷方式 -->
   <div id="addDialog" class="modal hidden">
     <div class="card">
       <h2>添加快捷方式</h2>
@@ -52,13 +49,13 @@
           <button id="addBrowse" class="btn">浏览…</button>
         </div>
       </label>
-      <label>名称（可不填，自动取）
-        <input id="addName" type="text" placeholder="例如 VS Code" />
+      <label>名称（可不填）
+        <input id="addName" type="text" placeholder="自动取名" />
       </label>
       <label>放到分区
         <select id="addGroup"></select>
       </label>
-      <p class="hint">也可以把程序拖到这个窗口里。网站图标和程序图标会自动获取。</p>
+      <p class="hint">也可以直接把程序、文件夹或网址拖进窗口。</p>
       <div class="actions">
         <button id="addCancel" class="btn">取消</button>
         <button id="addOk" class="btn primary">添加</button>
@@ -66,9 +63,21 @@
     </div>
   </div>
 
-  <!-- 设置 -->
   <aside id="settings" class="hidden">
-    <h2>设置</h2>
+    <div class="set-head"><h2>设置</h2><button id="settingsClose" class="icon-btn small" title="关闭">×</button></div>
+    <div class="set-row">
+      <span>窗口大小</span>
+      <div class="seg" id="sizeSeg">
+        <button data-w="860" data-h="540">小</button>
+        <button data-w="960" data-h="600">中</button>
+        <button data-w="1120" data-h="700">大</button>
+      </div>
+      <div class="row size-row">
+        <input id="winW" type="number" min="720" max="2400" step="10" /><span>×</span>
+        <input id="winH" type="number" min="460" max="1600" step="10" />
+        <button id="sizeApply" class="btn">应用</button>
+      </div>
+    </div>
     <div class="set-row">
       <span>壁纸</span>
       <div class="row">
@@ -89,14 +98,12 @@
       </select>
     </div>
     <div class="set-row">
-      <span>更多设置</span>
       <button id="openConfig" class="btn">打开 config.json</button>
     </div>
     <p class="hint" id="settingsHint"></p>
   </aside>
 
   <div id="toast" class="hidden"></div>
-
   <script src="app.js"></script>
 </body>
 </html>

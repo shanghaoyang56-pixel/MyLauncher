@@ -14,7 +14,7 @@ using Forms = System.Windows.Forms;
 namespace Launcher.App.Views;
 
 /// <summary>
-/// 工作台窗口：铺满鼠标所在的显示器，里面只有一个 WebView2。
+/// 工作台窗口：鼠标所在显示器正中的小窗（默认 960×600），里面只有一个 WebView2。
 /// 网页和这里通过 postMessage 传 JSON，具体消息见 <see cref="WorkbenchBridge"/>。
 /// </summary>
 public partial class Workbench : Window
@@ -31,7 +31,16 @@ public partial class Workbench : Window
         InitializeComponent();
         _bridge = bridge;
         _bridge.Attach(this);
-        Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 17, 19, 26); // 避免加载时闪白
+        Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 90, 102, 201); // 和默认背景同色，避免加载时闪白
+        SourceInitialized += (_, _) =>
+        {
+            // Windows 11 上让无边框窗口也有系统圆角（Windows 10 不支持，会是直角）
+            var hwnd = new WindowInteropHelper(this).Handle;
+            var round = NativeMethods.DWMWCP_ROUND;
+            try { NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int)); }
+            catch (DllNotFoundException) { }
+            catch (EntryPointNotFoundException) { }
+        };
     }
 
     /// <summary>程序启动时调用：先在屏幕外显示一次，让 WebView2 加载好页面，之后呼出就是瞬间的。</summary>
@@ -103,15 +112,12 @@ public partial class Workbench : Window
         else ShowPanel();
     }
 
-    /// <summary>在鼠标所在的显示器上铺满呼出。</summary>
+    /// <summary>在鼠标所在的显示器正中呼出。</summary>
     public void ShowPanel(string? groupId = null)
     {
-        var hwnd = new WindowInteropHelper(this).EnsureHandle();
-        var bounds = Forms.Screen.FromPoint(Forms.Cursor.Position).Bounds;
-
         if (!IsVisible) Show();
-        NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST,
-            bounds.X, bounds.Y, bounds.Width, bounds.Height, NativeMethods.SWP_SHOWWINDOW);
+        ApplyGeometry();
+        var hwnd = new WindowInteropHelper(this).Handle;
         Activate();
         NativeMethods.SetForegroundWindow(hwnd);
 
@@ -124,6 +130,31 @@ public partial class Workbench : Window
         {
             Focus();
         }
+    }
+
+    /// <summary>按设置里的宽高，把窗口放到鼠标所在显示器的工作区正中（略偏上）。</summary>
+    public void ApplyGeometry()
+    {
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+        var cursor = Forms.Cursor.Position;
+        var area = Forms.Screen.FromPoint(cursor).WorkingArea; // 物理像素，已去掉任务栏
+
+        var scale = 1.0;
+        try
+        {
+            var monitor = NativeMethods.MonitorFromPoint(new NativeMethods.POINT { X = cursor.X, Y = cursor.Y }, NativeMethods.MONITOR_DEFAULTTONEAREST);
+            if (NativeMethods.GetDpiForMonitor(monitor, 0, out var dpiX, out _) == 0 && dpiX > 0)
+                scale = dpiX / 96.0;
+        }
+        catch (DllNotFoundException) { }
+        catch (EntryPointNotFoundException) { }
+
+        var width = (int)Math.Min(_bridge.WindowWidth * scale, area.Width - 32);
+        var height = (int)Math.Min(_bridge.WindowHeight * scale, area.Height - 32);
+        var x = area.X + (area.Width - width) / 2;
+        var y = area.Y + (int)((area.Height - height) * 0.42);
+
+        NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, x, y, width, height, NativeMethods.SWP_SHOWWINDOW);
     }
 
     public void HidePanel()

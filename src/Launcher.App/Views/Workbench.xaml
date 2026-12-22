@@ -8,10 +8,10 @@
         ShowInTaskbar="False"
         ShowActivated="False"
         Topmost="True"
-        Background="#11131A"
-        Left="-20000" Top="-20000" Width="1280" Height="800"
+        Background="#5A66C9"
+        Left="-20000" Top="-20000" Width="960" Height="600"
         Deactivated="Window_Deactivated">
-    <!-- 整个工作台是一个网页（wwwroot/index.html），WPF 只负责窗口、热键和启动程序 -->
+    <!-- 居中的小窗，整个工作台是一个网页（wwwroot/index.html），WPF 只负责窗口、热键和启动程序 -->
     <Grid>
         <wv2:WebView2 x:Name="Web" />
         <TextBlock x:Name="ErrorText" Visibility="Collapsed" Foreground="#FFB4A9" FontSize="16"

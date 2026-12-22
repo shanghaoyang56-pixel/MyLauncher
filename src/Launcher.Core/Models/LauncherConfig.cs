@@ -23,6 +23,7 @@ public sealed class LauncherConfig
 public sealed class LauncherSettings
 {
     public string Theme { get; set; } = "system";
+    /// <summary>旧版全屏界面用的列数，小窗版按窗口宽度自动排，已不再使用。</summary>
     public int Columns { get; set; } = 8;
     public int IconSize { get; set; } = 48;
     public bool HideOnBlur { get; set; } = true;
@@ -33,6 +34,10 @@ public sealed class LauncherSettings
 
     /// <summary>壁纸上盖一层暗色，0 到 0.8，越大越暗，图标文字越清楚。</summary>
     public double WallpaperDim { get; set; } = 0.25;
+
+    /// <summary>工作台小窗的宽和高（与 DPI 无关的像素，150% 缩放下实际占 1.5 倍屏幕像素）。</summary>
+    public int WindowWidth { get; set; } = 960;
+    public int WindowHeight { get; set; } = 600;
 
     /// <summary>搜索框回车时用的搜索引擎：bing / baidu / google。</summary>
     public string SearchEngine { get; set; } = "bing";

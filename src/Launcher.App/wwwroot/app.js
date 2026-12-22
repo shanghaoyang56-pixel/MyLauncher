@@ -6,7 +6,7 @@ const host = window.chrome && window.chrome.webview;
 const send = (msg) => host && host.postMessage(msg);
 
 const state = {
-  settings: { columns: 8, iconSize: 64, searchEngine: "bing", wallpaper: null, wallpaperDim: 0.25, hotkey: "Alt+Q" },
+  settings: { iconSize: 56, searchEngine: "bing", wallpaper: null, wallpaperDim: 0.2, hotkey: "Alt+Q", windowWidth: 960, windowHeight: 600 },
   groups: [],
   items: [],
   widgets: { anniversary: { title: "纪念日", date: "" }, todos: [] },
@@ -49,12 +49,17 @@ const ENGINES = {
   google: { name: "Google", badge: "G" },
 };
 
-// 名字算出一个稳定的颜色，没有图标的条目用它做底色
+// 名字算出一个稳定的颜色，没有图标的条目用它做底色（只从几组好看的渐变里挑）
+const PALETTE = [
+  ["#5b8cff", "#3d5af1"], ["#7c6cff", "#5a3fd8"], ["#b06cff", "#8a3fd8"], ["#ff7aa8", "#e5487d"],
+  ["#ff9a62", "#f06b3c"], ["#ffc24d", "#f29a1f"], ["#3ccf9a", "#14a37a"], ["#36c2d9", "#1592b8"],
+  ["#6c8aa8", "#4a6582"], ["#f0708a", "#c94a6a"],
+];
 function colorFor(name) {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  const hue = h % 360;
-  return `linear-gradient(135deg, hsl(${hue} 70% 58%), hsl(${(hue + 40) % 360} 72% 46%))`;
+  const [a, b] = PALETTE[h % PALETTE.length];
+  return `linear-gradient(145deg, ${a}, ${b})`;
 }
 
 function firstChar(name) {
@@ -92,46 +97,45 @@ function makeIcon(item, sizeClass) {
 // ---------- 分区栏 ----------
 
 function renderGroups() {
-  const box = $("groups");
+  const box = $("sidebar");
   box.replaceChildren();
   state.groups.forEach((g, i) => {
     const b = el("button", "side-btn" + (g.id === state.currentGroup ? " active" : ""));
-    b.title = `${g.name}（Ctrl+${i + 1}）`;
+    b.dataset.name = `${g.name}  Ctrl+${i + 1}`;
+    b.setAttribute("aria-label", g.name);
     b.appendChild(svg(GROUP_ICONS[g.id] || DEFAULT_GROUP_ICON));
-    b.appendChild(el("span", null, shortName(g.name)));
     b.onclick = () => selectGroup(g.id);
     box.appendChild(b);
   });
-}
-
-function shortName(name) {
-  const n = name.replace(/专区$/, "").replace(/常用$/, "").trim();
-  return [...n].slice(0, 4).join("");
 }
 
 function selectGroup(id) {
   if (!state.groups.some((g) => g.id === id)) id = state.groups[0] && state.groups[0].id;
   state.currentGroup = id;
   renderGroups();
+  renderWidgets();
   renderGrid();
 }
 
 // ---------- 网格 ----------
 
 function applyLayout() {
-  const s = state.settings;
+  const icon = Math.max(40, Math.min(72, state.settings.iconSize || 56));
   const root = document.documentElement.style;
-  const icon = Math.max(40, Math.min(96, s.iconSize || 64));
   root.setProperty("--icon", icon + "px");
-  root.setProperty("--cell-w", Math.round(icon * 1.6) + "px");
-  root.setProperty("--cell-h", Math.round(icon + 44) + "px");
+  root.setProperty("--cell-w", icon + 26 + "px");
+  root.setProperty("--cell-h", icon + 30 + "px");
+}
 
-  // 列数：配置里的 columns 加上小组件占的两列，再按屏幕宽度收窄
-  const cellW = Math.round(icon * 1.6), gap = 22;
-  const available = window.innerWidth - 200;
-  const fit = Math.max(4, Math.floor((available + gap) / (cellW + gap)));
-  const wanted = (s.columns || 8) + 2;
-  $("grid").style.setProperty("--cols", Math.min(fit, wanted));
+const isHome = () => state.groups.length > 0 && state.currentGroup === state.groups[0].id;
+
+function renderWidgets() {
+  const box = $("widgets");
+  box.replaceChildren();
+  box.classList.toggle("hidden", !isHome());
+  if (!isHome()) return;
+  box.append(clockWidget(), anniversaryWidget(), todoWidget());
+  tickClock();
 }
 
 function renderGrid() {
@@ -139,19 +143,11 @@ function renderGrid() {
   grid.replaceChildren();
   const group = state.groups.find((g) => g.id === state.currentGroup);
   if (!group) return;
-
-  if (group.id === (state.groups[0] && state.groups[0].id)) {
-    grid.appendChild(clockWidget());
-    grid.appendChild(anniversaryWidget());
-    grid.appendChild(todoWidget());
-  }
-
   for (const id of group.items) {
     const item = itemById.get(id);
     if (item) grid.appendChild(tile(item));
   }
   grid.appendChild(addTile());
-  tickClock();
 }
 
 function tile(item) {
@@ -192,27 +188,23 @@ const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四
 let clockRefs = null;
 
 function clockWidget() {
-  const w = el("div", "widget clock");
-  const card = el("div", "card");
+  const card = el("div", "card clock");
   const left = el("div");
   const time = el("div", "time");
   const date = el("div", "date");
   left.append(time, date);
-
   const face = '<svg viewBox="0 0 100 100"><circle class="face" cx="50" cy="50" r="46"/>' +
     Array.from({ length: 12 }, (_, i) => {
-      const a = (i * Math.PI) / 6, r1 = i % 3 === 0 ? 36 : 39, r2 = 42;
+      const a = (i * Math.PI) / 6, r1 = i % 3 === 0 ? 33 : 37, r2 = 40;
       return `<line class="tick" x1="${50 + r1 * Math.sin(a)}" y1="${50 - r1 * Math.cos(a)}" x2="${50 + r2 * Math.sin(a)}" y2="${50 - r2 * Math.cos(a)}"/>`;
     }).join("") +
-    '<line class="hand h" x1="50" y1="50" x2="50" y2="28"/><line class="hand m" x1="50" y1="50" x2="50" y2="18"/>' +
-    '<line class="hand s" x1="50" y1="56" x2="50" y2="14"/><circle cx="50" cy="50" r="2.5" fill="#fff"/></svg>';
+    '<line class="hand h" x1="50" y1="50" x2="50" y2="29"/><line class="hand m" x1="50" y1="50" x2="50" y2="19"/>' +
+    '<line class="hand s" x1="50" y1="57" x2="50" y2="15"/><circle cx="50" cy="50" r="3.5" fill="#fff"/></svg>';
   const analog = svg(face);
   card.append(left, analog);
-  w.append(card, el("div", "widget-label", "时钟"));
-
-  const [h, m, s] = analog.querySelectorAll(".hand");
-  clockRefs = { time, date, h, m, s };
-  return w;
+  const [h, m, sec] = analog.querySelectorAll(".hand");
+  clockRefs = { time, date, h, m, s: sec };
+  return card;
 }
 
 function tickClock() {
@@ -240,9 +232,7 @@ function daysBetween(dateStr) {
 
 function anniversaryWidget() {
   const a = state.widgets.anniversary || (state.widgets.anniversary = { title: "纪念日", date: "" });
-  const w = el("div", "widget anniv");
-  const card = el("div", "card");
-  w.append(card, el("div", "widget-label", "纪念日"));
+  const card = el("div", "card anniv");
 
   const show = () => {
     card.replaceChildren();
@@ -250,14 +240,14 @@ function anniversaryWidget() {
     card.appendChild(el("div", "title", a.title || "纪念日"));
     const big = el("div", "days");
     if (days == null) {
-      big.textContent = "点我设置";
-      big.style.fontSize = "22px";
+      big.textContent = "设置日子";
+      big.style.fontSize = "18px";
     } else {
       big.textContent = Math.abs(days).toLocaleString("zh-CN");
       big.appendChild(el("small", null, days >= 0 ? "天" : "天后"));
     }
     card.appendChild(big);
-    card.appendChild(el("div", "since", a.date ? (days >= 0 ? `从 ${formatDate(a.date)} 起` : `${formatDate(a.date)} 到来`) : "设置一个重要的日子"));
+    card.appendChild(el("div", "since", a.date ? (days >= 0 ? `始于 ${formatDate(a.date)}` : `${formatDate(a.date)} 到来`) : "点这里填标题和日期"));
     card.title = "点击修改";
   };
 
@@ -268,8 +258,8 @@ function anniversaryWidget() {
     const title = el("input"); title.value = a.title || ""; title.placeholder = "标题，例如：在一起";
     const date = el("input"); date.type = "date"; date.value = a.date || "";
     const row = el("div", "row");
-    const ok = el("button", "btn primary", "保存"), cancel = el("button", "btn", "取消");
-    row.append(ok, cancel);
+    const cancel = el("button", "btn", "取消"), ok = el("button", "btn primary", "保存");
+    row.append(cancel, ok);
     box.append(title, date, row);
     card.appendChild(box);
     title.focus();
@@ -288,7 +278,7 @@ function anniversaryWidget() {
 
   show();
   card.onclick = edit;
-  return w;
+  return card;
 }
 
 function formatDate(s) {
@@ -301,13 +291,11 @@ function formatDate(s) {
 function todoWidget() {
   if (!Array.isArray(state.widgets.todos)) state.widgets.todos = [];
   const todos = state.widgets.todos;
-  const w = el("div", "widget tall todo");
-  const card = el("div", "card");
-  w.append(card, el("div", "widget-label", "待办"));
+  const card = el("div", "card todo");
 
   const head = el("div", "head");
   const count = el("span");
-  head.append(el("b", null, "To do"), count);
+  head.append(el("b", null, "待办"), count);
   const list = el("ul");
   const input = el("input");
   input.placeholder = "添加待办，回车保存";
@@ -318,7 +306,7 @@ function todoWidget() {
     list.replaceChildren();
     const left = todos.filter((t) => !t.done).length;
     count.textContent = todos.length ? `剩 ${left} 项` : "";
-    if (!todos.length) list.appendChild(el("div", "empty", "今天还没有待办"));
+    if (!todos.length) list.appendChild(el("div", "empty", "还没有待办"));
     // 没完成的排前面
     [...todos].sort((x, y) => Number(x.done) - Number(y.done)).forEach((t) => {
       const li = el("li", t.done ? "done" : "");
@@ -344,7 +332,7 @@ function todoWidget() {
   };
 
   render();
-  return w;
+  return card;
 }
 
 let saveTimer = 0;
@@ -364,7 +352,7 @@ function renderEngine() {
   const e = ENGINES[state.settings.searchEngine] || ENGINES.bing;
   const btn = $("engineBtn");
   btn.replaceChildren(el("span", `engine-badge engine-${state.settings.searchEngine}`, e.badge));
-  searchInput.placeholder = `搜索快捷方式，回车用${e.name}搜索`;
+  searchInput.placeholder = `搜索快捷方式，或用${e.name}搜索`;
   $("hotkeyHint").textContent = state.settings.hotkey || "Alt+Q";
   $("engineSelect").value = state.settings.searchEngine;
 }
@@ -545,7 +533,9 @@ document.addEventListener("drop", (e) => {
 
 // ---------- 设置 ----------
 
-$("settingsBtn").onclick = (e) => { e.stopPropagation(); $("settings").classList.toggle("hidden"); };
+const settingsPanel = $("settings");
+$("settingsBtn").onclick = (e) => { e.stopPropagation(); settingsPanel.classList.toggle("hidden"); };
+$("settingsClose").onclick = () => settingsPanel.classList.add("hidden");
 $("pickWallpaper").onclick = () => send({ type: "pickWallpaper" });
 $("clearWallpaper").onclick = () => send({ type: "clearWallpaper" });
 $("openConfig").onclick = () => send({ type: "openConfig" });
@@ -556,17 +546,25 @@ $("dimRange").oninput = (e) => {
   clearTimeout(dimTimer);
   dimTimer = setTimeout(() => send({ type: "updateSettings", wallpaperDim: Number(e.target.value) }), 400);
 };
+const setSize = (w, h) => send({ type: "updateSettings", windowWidth: w, windowHeight: h });
+for (const b of $("sizeSeg").querySelectorAll("button"))
+  b.onclick = () => setSize(Number(b.dataset.w), Number(b.dataset.h));
+$("sizeApply").onclick = () => setSize(Number($("winW").value), Number($("winH").value));
 document.addEventListener("mousedown", (e) => {
-  const panel = $("settings");
-  if (!panel.classList.contains("hidden") && !panel.contains(e.target) && e.target !== $("settingsBtn") && !$("settingsBtn").contains(e.target))
-    panel.classList.add("hidden");
+  if (!settingsPanel.classList.contains("hidden") && !settingsPanel.contains(e.target) && !$("settingsBtn").contains(e.target))
+    settingsPanel.classList.add("hidden");
 });
 
 function renderSettings() {
-  $("dimRange").value = state.settings.wallpaperDim;
+  const s = state.settings;
+  $("dimRange").value = s.wallpaperDim;
+  $("winW").value = s.windowWidth;
+  $("winH").value = s.windowHeight;
+  for (const b of $("sizeSeg").querySelectorAll("button"))
+    b.classList.toggle("on", Number(b.dataset.w) === s.windowWidth && Number(b.dataset.h) === s.windowHeight);
   $("settingsHint").textContent =
-    `按 ${state.settings.hotkey} 呼出或收起，Ctrl+1 到 Ctrl+${Math.min(9, state.groups.length)} 切换分区，直接打字就是搜索。` +
-    "分区、热键、列数等其他设置在 config.json 里改，保存后自动生效。";
+    `${s.hotkey} 呼出或收起，Ctrl+1 到 Ctrl+${Math.min(9, state.groups.length)} 切换分区，直接打字就是搜索。` +
+    "分区和热键在 config.json 里改，保存后自动生效。";
 }
 
 // ---------- 背景 ----------
@@ -643,6 +641,7 @@ function applyState(msg) {
   renderEngine();
   renderSettings();
   renderGroups();
+  renderWidgets();
   renderGrid();
   if (msg.warnings && msg.warnings.length) toast(msg.warnings.join("；"), true);
 }
@@ -688,15 +687,56 @@ if (host) {
   });
   send({ type: "ready" });
 } else {
-  // 直接用浏览器打开 index.html 时（调样式用），放一些假数据
+  // 直接用浏览器打开 index.html 时（调样式、截图用），放一些假数据
+  const dot = (color, shape) =>
+    "data:image/svg+xml," + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${shape.replace(/C/g, color)}</svg>`);
+  const demoIcons = [
+    dot("#10a37f", '<circle cx="32" cy="32" r="26" fill="C"/><path d="M20 32h24M32 20v24" stroke="#fff" stroke-width="6" stroke-linecap="round"/>'),
+    dot("#d97757", '<path d="M32 6l6 20 20 6-20 6-6 20-6-20-20-6 20-6z" fill="C"/>'),
+    dot("#4d6bfe", '<path d="M8 40c10-20 38-26 48-10-6-2-12 2-14 8-8 0-14 8-34 2z" fill="C"/>'),
+    dot("#24292f", '<circle cx="32" cy="32" r="26" fill="C"/><circle cx="32" cy="30" r="10" fill="#fff"/>'),
+    dot("#fb7299", '<rect x="8" y="16" width="48" height="34" rx="9" fill="C"/><rect x="20" y="28" width="6" height="8" rx="3" fill="#fff"/><rect x="38" y="28" width="6" height="8" rx="3" fill="#fff"/>'),
+    dot("#0084ff", '<rect x="10" y="10" width="44" height="44" rx="10" fill="C"/><path d="M22 22h20M32 22v22" stroke="#fff" stroke-width="5"/>'),
+  ];
+  const names = [
+    ["chatgpt", "ChatGPT", "ai-web", 0], ["claude", "Claude", "ai-web", 1], ["deepseek", "DeepSeek", "ai-web", 2],
+    ["kimi", "Kimi", "ai-web"], ["doubao", "豆包", "ai-web"], ["gemini", "Gemini", "ai-web"],
+    ["github", "GitHub", "url", 3], ["bili", "哔哩哔哩", "url", 4], ["zhihu", "知乎", "url", 5],
+    ["juejin", "掘金", "url"], ["csdn", "CSDN", "url"], ["boss", "Boss直聘", "url"],
+    ["vscode", "VS Code", "app"], ["wechat", "微信", "app"], ["snipaste", "Snipaste", "app"],
+    ["idea", "IntelliJ IDEA", "app"], ["obsidian", "Obsidian", "app"], ["zotero", "Zotero", "app"],
+    ["downloads", "下载", "folder"], ["notepad", "记事本", "app"], ["calc", "计算器", "app"],
+    ["mail163", "163邮箱", "url"], ["qqmail", "QQ邮箱", "url"], ["leetcode", "力扣", "url"],
+  ];
+  const items = names.map(([id, name, type, icon]) => ({
+    id, name, type, local: ["app", "folder", "file"].includes(type),
+    target: type === "url" || type === "ai-web" ? `https://${id}.example.com` : `D:\\Apps\\${name}.exe`,
+    icon: icon != null ? demoIcons[icon] : null,
+  }));
+  const groupOf = (t) => (t === "ai-web" ? "ai" : t === "url" ? "web" : "tools");
+  items.forEach((it) => (it.group = groupOf(it.type)));
   applyState({
-    settings: {},
-    groups: [{ id: "home", name: "首页常用", items: ["a", "b", "c"] }, { id: "ai", name: "AI 专区", items: ["a"] }],
-    items: [
-      { id: "a", name: "ChatGPT", type: "ai-web", target: "https://chatgpt.com" },
-      { id: "b", name: "VS Code", type: "app", local: true },
-      { id: "c", name: "哔哩哔哩", type: "url" },
+    settings: { wallpaperDim: 0.15 },
+    groups: [
+      { id: "home", name: "首页常用", items: items.map((i) => i.id) },
+      { id: "ai", name: "AI 专区", items: items.filter((i) => i.group === "ai").map((i) => i.id) },
+      { id: "work", name: "工作专区", items: ["vscode", "idea", "github", "boss"] },
+      { id: "web", name: "网页专区", items: items.filter((i) => i.group === "web").map((i) => i.id) },
+      { id: "tools", name: "工具专区", items: items.filter((i) => i.group === "tools").map((i) => i.id) },
+      { id: "custom", name: "自定义专区", items: [] },
     ],
-    widgets: state.widgets,
+    items,
+    widgets: {
+      anniversary: { title: "在一起", date: "2023-05-20" },
+      todos: [
+        { id: "1", text: "写周报", done: false },
+        { id: "2", text: "回复邮件", done: false },
+        { id: "3", text: "整理桌面图标", done: true },
+      ],
+    },
   });
+  if (location.hash === "#search") { searchInput.value = "c"; updateResults(); }
+  if (location.hash === "#settings") $("settings").classList.remove("hidden");
+  if (location.hash.startsWith("#group-")) selectGroup(location.hash.slice(7));
 }

@@ -5,11 +5,13 @@ public static class DefaultConfig
 {
     public const string Json = """
 {
-  "version": 2,
+  "version": 3,
   "settings": {
     "theme": "system",
     "columns": 8,
-    "iconSize": 64,
+    "iconSize": 56,
+    "windowWidth": 960,
+    "windowHeight": 600,
     "hideOnBlur": true,
     "startWithWindows": true,
     "wallpaper": "",

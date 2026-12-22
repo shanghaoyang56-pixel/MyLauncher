@@ -47,6 +47,8 @@ public sealed class WorkbenchBridge
     }
 
     public bool HideOnBlur => _config.Settings.HideOnBlur;
+    public int WindowWidth => _config.Settings.WindowWidth;
+    public int WindowHeight => _config.Settings.WindowHeight;
 
     /// <summary>托盘菜单“打开配置文件”也用这个。</summary>
     public event Action? OpenConfigRequested;
@@ -131,6 +133,8 @@ public sealed class WorkbenchBridge
                 ["wallpaper"] = ResolveWallpaperUrl(s.Wallpaper),
                 ["wallpaperDim"] = s.WallpaperDim,
                 ["hotkey"] = s.Hotkeys.TogglePanel,
+                ["windowWidth"] = s.WindowWidth,
+                ["windowHeight"] = s.WindowHeight,
             },
             ["groups"] = groups,
             ["items"] = items,
@@ -269,7 +273,13 @@ public sealed class WorkbenchBridge
                 c.Settings.WallpaperDim = Math.Clamp(d, 0, 0.8);
             if ((string?)msg["searchEngine"] is { } engine && SearchUrlBuilder.IsKnownEngine(engine))
                 c.Settings.SearchEngine = engine.ToLowerInvariant();
+            if (msg["windowWidth"] is JsonValue w && w.TryGetValue<int>(out var width))
+                c.Settings.WindowWidth = Math.Clamp(width, ConfigService.MinWindowWidth, ConfigService.MaxWindowWidth);
+            if (msg["windowHeight"] is JsonValue h && h.TryGetValue<int>(out var height))
+                c.Settings.WindowHeight = Math.Clamp(height, ConfigService.MinWindowHeight, ConfigService.MaxWindowHeight);
         });
+        if (msg.ContainsKey("windowWidth") || msg.ContainsKey("windowHeight"))
+            _window?.ApplyGeometry(); // 立刻按新大小重新摆放
     }
 
     // ---------- 系统对话框 ----------

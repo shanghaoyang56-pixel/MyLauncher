@@ -212,7 +212,7 @@ public class WidgetStoreTests
 public class MigrationTests
 {
     [Fact]
-    public void Version1ConfigGetsBiggerIconsAndIsSaved()
+    public void Version1ConfigIsUpgradedAndSaved()
     {
         var dir = Path.Combine(Path.GetTempPath(), "mylauncher-mig-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -223,14 +223,31 @@ public class MigrationTests
                 { "version": 1, "settings": { "iconSize": 48 }, "groups": [ { "id": "home", "name": "首页" } ], "items": [] }
                 """);
             var config = service.Load().Config;
-            Assert.Equal(64, config.Settings.IconSize);
+            Assert.Equal(56, config.Settings.IconSize);
             Assert.Equal(ConfigService.CurrentVersion, config.Version);
-            Assert.Contains("\"version\": 2", File.ReadAllText(service.ConfigPath));
+            Assert.Contains("\"version\": 3", File.ReadAllText(service.ConfigPath));
+            Assert.Equal(960, config.Settings.WindowWidth); // 旧配置没有窗口大小，用默认值
         }
         finally
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    [Fact]
+    public void Version2FullScreenIconsShrinkToSmallWindowSize()
+    {
+        var config = ConfigService.Parse("""{ "version": 2, "settings": { "iconSize": 64 }, "groups": [ { "id": "g", "name": "G" } ] }""").Config;
+        Assert.True(ConfigService.Migrate(config));
+        Assert.Equal(56, config.Settings.IconSize);
+    }
+
+    [Fact]
+    public void WindowSizeIsClamped()
+    {
+        var config = ConfigService.Parse("""{ "settings": { "windowWidth": 100, "windowHeight": 99999 }, "groups": [ { "id": "g", "name": "G" } ] }""").Config;
+        Assert.Equal(ConfigService.MinWindowWidth, config.Settings.WindowWidth);
+        Assert.Equal(ConfigService.MaxWindowHeight, config.Settings.WindowHeight);
     }
 
     [Fact]

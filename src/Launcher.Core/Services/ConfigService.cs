@@ -68,14 +68,17 @@ public sealed class ConfigService
         return result with { CreatedDefault = created };
     }
 
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
+
+    public const int MinWindowWidth = 720, MaxWindowWidth = 2400, MinWindowHeight = 460, MaxWindowHeight = 1600;
 
     /// <summary>旧版本配置升级到当前版本，返回是否有改动。</summary>
     public static bool Migrate(LauncherConfig config)
     {
         if (config.Version >= CurrentVersion) return false;
-        if (config.Version < 2 && config.Settings.IconSize == 48)
-            config.Settings.IconSize = 64;
+        // 第一版默认 48px、全屏版默认 64px，小窗版按 56px 设计；用户自己改过的大小不动
+        if (config.Settings.IconSize is 48 or 64)
+            config.Settings.IconSize = 56;
         config.Version = CurrentVersion;
         return true;
     }
@@ -118,6 +121,8 @@ public sealed class ConfigService
             config.Settings.Columns = 8;
         }
         config.Settings.WallpaperDim = Math.Clamp(config.Settings.WallpaperDim, 0, 0.8);
+        config.Settings.WindowWidth = Math.Clamp(config.Settings.WindowWidth, MinWindowWidth, MaxWindowWidth);
+        config.Settings.WindowHeight = Math.Clamp(config.Settings.WindowHeight, MinWindowHeight, MaxWindowHeight);
         if (!SearchUrlBuilder.IsKnownEngine(config.Settings.SearchEngine))
         {
             warnings.Add($"searchEngine = {config.Settings.SearchEngine} 不认识，按 bing 处理。");
