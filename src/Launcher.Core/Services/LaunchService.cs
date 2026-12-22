@@ -98,8 +98,11 @@ public sealed class LaunchService(IProcessStarter starter)
                 return (new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }, null);
             }
 
+            case ItemTypes.Script:
+                return (null, LaunchResult.Fail("is_script", $"{item.Name} 是脚本，要用 ScriptRunner 运行。"));
+
             case ItemTypes.AiPrompt:
-                return (null, LaunchResult.Fail("not_supported_yet", $"{item.Name} 是提示词条目，快速提问框在第四步才做。"));
+                return (null, LaunchResult.Fail("not_supported_yet", $"{item.Name} 是提示词条目，现在还不支持运行。"));
 
             default:
                 return (null, LaunchResult.Fail("unknown_type", $"{item.Name} 的类型 “{item.Type}” 不认识。"));

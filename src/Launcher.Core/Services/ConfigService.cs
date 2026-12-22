@@ -17,6 +17,7 @@ public sealed class ConfigService
 {
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
+        TypeInfoResolver = LauncherJson.Default,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
@@ -127,6 +128,12 @@ public sealed class ConfigService
         {
             warnings.Add($"searchEngine = {config.Settings.SearchEngine} 不认识，按 bing 处理。");
             config.Settings.SearchEngine = "bing";
+        }
+        if (config.Settings.Scene is not ("auto" or "dawn" or "day" or "dusk" or "night")) config.Settings.Scene = "auto";
+        if (config.Settings.Api.Port is < 1024 or > 65535)
+        {
+            warnings.Add($"api.port = {config.Settings.Api.Port} 不合理，按 51888 处理。");
+            config.Settings.Api.Port = 51888;
         }
         if (config.Settings.IconSize is < 16 or > 256)
         {

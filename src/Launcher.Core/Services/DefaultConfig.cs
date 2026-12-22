@@ -58,7 +58,8 @@ public static class DefaultConfig
 
     { "id": "notepad",   "group": "tools", "name": "记事本", "type": "app",    "target": "notepad.exe" },
     { "id": "calc",      "group": "tools", "name": "计算器", "type": "app",    "target": "calc.exe" },
-    { "id": "downloads", "group": "tools", "name": "下载",   "type": "folder", "target": "%USERPROFILE%\\Downloads" }
+    { "id": "downloads", "group": "tools", "name": "下载",   "type": "folder", "target": "%USERPROFILE%\\Downloads" },
+    { "id": "ipconfig",  "group": "tools", "name": "查看 IP", "type": "script", "target": "ipconfig", "allowApi": true }
   ]
 }
 """;

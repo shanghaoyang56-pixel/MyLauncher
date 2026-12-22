@@ -1,0 +1,228 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Launcher.Core.Models;
+
+namespace Launcher.Core.Services;
+
+public sealed class ApiException(int status, string message) : Exception(message)
+{
+    public int Status { get; } = status;
+}
+
+/// <summary>
+/// 给 AI 用的工具。HTTP 接口和 MCP 都走 <see cref="CallAsync"/>，行为完全一致。
+/// 限制：只能启动已经在配置里的条目；脚本要用户勾选“允许 AI 运行”；只能新增网址条目，不能新增程序或脚本。
+/// </summary>
+public sealed class ApiTools(LauncherHub hub)
+{
+    public sealed record Tool(string Name, string Description, string Schema, bool ReadOnly = false);
+
+    private const string TaskFields = """
+        "notes":{"type":"string","description":"备注"},
+        "due":{"type":"string","description":"日期，YYYY-MM-DD，也认 今天/明天/下周一/12月25日；空字符串表示去掉"},
+        "time":{"type":"string","description":"提醒时间 HH:mm，需要同时有日期；空字符串表示去掉"},
+        "priority":{"type":"integer","minimum":0,"maximum":3,"description":"0 无，1 低，2 中，3 高"},
+        "project":{"type":"string"},
+        "tags":{"type":"array","items":{"type":"string"}},
+        "repeat":{"type":"string","enum":["","daily","workdays","weekly","monthly"]},
+        "steps":{"type":"array","items":{"type":"object","properties":{"text":{"type":"string"},"done":{"type":"boolean"}},"required":["text"]}}
+        """;
+
+    public static readonly IReadOnlyList<Tool> All =
+    [
+        new("get_summary", "今天的概况：当前时间、逾期和今天的任务、进行中的任务、本周完成数、正在运行的脚本。先调这个了解全局。",
+            """{"type":"object","properties":{}}""", true),
+        new("list_tasks", "列出任务。view：today（含逾期和进行中）、upcoming（以后）、open（所有未完成，默认）、done、all、deleted（30 天内删除的）。",
+            """{"type":"object","properties":{"view":{"type":"string","enum":["today","upcoming","open","done","all","deleted"]},"project":{"type":"string"},"q":{"type":"string","description":"按文字筛选"},"limit":{"type":"integer","minimum":1,"maximum":500}}}""", true),
+        new("add_task", "新增任务。可以只传 quick 一句话，例如“明天15:00 交周报 #工作 !高 每周”；也可以分字段传，分字段的值优先。",
+            """{"type":"object","properties":{"quick":{"type":"string"},"title":{"type":"string"},""" + TaskFields + "}}"),
+        new("update_task", "修改任务，只传要改的字段。status：todo / doing / done。",
+            """{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"status":{"type":"string","enum":["todo","doing","done"]},""" + TaskFields + """},"required":["id"]}"""),
+        new("complete_task", "把任务标记为完成。重复任务会自动生成下一条。",
+            """{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}"""),
+        new("delete_task", "删除任务，30 天内可以用 restore_task 恢复。",
+            """{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}"""),
+        new("restore_task", "恢复删除的任务。", """{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}"""),
+        new("list_items", "列出启动器里的快捷方式和脚本，拿到 id 才能启动。",
+            """{"type":"object","properties":{"q":{"type":"string"},"group":{"type":"string"}}}""", true),
+        new("launch_item", "打开一个快捷方式（程序、文件夹、文件或网址）。脚本请用 run_script。",
+            """{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}"""),
+        new("add_url", "新增一个网址快捷方式。",
+            """{"type":"object","properties":{"url":{"type":"string"},"name":{"type":"string"},"group":{"type":"string","description":"分区 id"}},"required":["url"]}"""),
+        new("run_script", "运行一个脚本条目并返回输出。只能运行用户勾选了“允许 AI 运行”的脚本。超过 wait 秒没跑完会先返回 running=true，再用 get_run 查。",
+            """{"type":"object","properties":{"id":{"type":"string"},"wait":{"type":"integer","minimum":0,"maximum":60,"description":"最多等几秒，默认 20"}},"required":["id"]}"""),
+        new("get_run", "查看一次脚本运行的状态和输出。", """{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}""", true),
+        new("notify", "在用户的 Windows 桌面弹一条通知。",
+            """{"type":"object","properties":{"title":{"type":"string"},"text":{"type":"string"}},"required":["text"]}"""),
+    ];
+
+    public async Task<JsonNode> CallAsync(string name, JsonObject args)
+    {
+        switch (name)
+        {
+            case "get_summary": return Summary();
+
+            case "list_tasks":
+            {
+                var limit = Math.Clamp(Int(args, "limit") ?? 100, 1, 500);
+                var found = hub.Tasks.Query(Str(args, "view") ?? "open", Str(args, "project"), Str(args, "q"));
+                return new JsonObject { ["total"] = found.Count, ["tasks"] = TaskArray(found.Take(limit)) };
+            }
+
+            case "add_task":
+            {
+                var quick = Str(args, "quick");
+                if (string.IsNullOrWhiteSpace(quick) && string.IsNullOrWhiteSpace(Str(args, "title")))
+                    throw new ApiException(400, "要有 quick 或 title");
+                var draft = string.IsNullOrWhiteSpace(quick) ? new TaskItem() : QuickAddParser.Parse(quick, hub.Tasks.Now);
+                Apply(draft, args);
+                draft.Source = "api";
+                return TaskJson(hub.Tasks.Add(draft));
+            }
+
+            case "update_task":
+                return TaskJson(hub.Tasks.Update(Need(args, "id"), t => Apply(t, args)) ?? throw NoTask(args));
+
+            case "complete_task":
+                return TaskJson(hub.Tasks.Update(Need(args, "id"), t => t.Status = TaskStatuses.Done) ?? throw NoTask(args));
+
+            case "delete_task":
+                return hub.Tasks.Delete(Need(args, "id")) ? Ok("已删除，30 天内可以恢复") : throw NoTask(args);
+
+            case "restore_task":
+                return hub.Tasks.Restore(Need(args, "id")) ? Ok("已恢复") : throw NoTask(args);
+
+            case "list_items":
+            {
+                var q = Str(args, "q");
+                var group = Str(args, "group");
+                var items = new JsonArray();
+                foreach (var i in hub.Config.Items)
+                    if ((string.IsNullOrEmpty(group) || i.Group.Equals(group, StringComparison.OrdinalIgnoreCase)) &&
+                        (string.IsNullOrEmpty(q) || i.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || i.Id.Contains(q, StringComparison.OrdinalIgnoreCase)))
+                        items.Add((JsonNode)ItemJson(i));
+                var groups = new JsonArray();
+                foreach (var g in hub.Config.Groups) groups.Add((JsonNode)new JsonObject { ["id"] = g.Id, ["name"] = g.Name });
+                return new JsonObject { ["groups"] = groups, ["items"] = items };
+            }
+
+            case "launch_item":
+            {
+                var item = NeedItem(args);
+                if (item.Type == ItemTypes.Script) throw new ApiException(400, "这是脚本，请用 run_script");
+                var r = hub.Launch(item);
+                return r.Ok ? Ok($"已打开 {item.Name}") : throw new ApiException(409, r.Message ?? "启动失败");
+            }
+
+            case "add_url":
+            {
+                var url = LauncherHub.NormalizeTarget(Need(args, "url"));
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https"))
+                    throw new ApiException(400, "只能新增 http 或 https 网址");
+                return ItemJson(hub.AddItem(url, Str(args, "name"), Str(args, "group"), null, i => i.Source = "api"));
+            }
+
+            case "run_script":
+            {
+                var item = NeedItem(args);
+                if (item.Type != ItemTypes.Script) throw new ApiException(400, "这不是脚本，请用 launch_item");
+                if (!item.AllowApi)
+                    throw new ApiException(403, $"用户没有允许 AI 运行“{item.Name}”。请让用户在启动器里右键这个脚本，点“编辑”，勾选“允许 AI 运行”。");
+                var run = hub.Scripts.Start(item);
+                var wait = Math.Clamp(Int(args, "wait") ?? 20, 0, 60);
+                await Task.WhenAny(run.Completion, Task.Delay(TimeSpan.FromSeconds(wait))).ConfigureAwait(false);
+                return RunJson(run);
+            }
+
+            case "get_run":
+                return RunJson(hub.Scripts.Get(Need(args, "id")) ?? throw new ApiException(404, "没有这次运行，可能已经被清理"));
+
+            case "notify":
+                hub.Notify(Str(args, "title") is { Length: > 0 } t ? t : "MyLauncher", Need(args, "text"));
+                return Ok("已发出通知");
+
+            default: throw new ApiException(404, $"没有这个工具：{name}");
+        }
+    }
+
+    private JsonObject Summary()
+    {
+        var now = hub.Tasks.Now;
+        var monday = now.Date.AddDays(-(((int)now.DayOfWeek + 6) % 7));
+        var today = hub.Tasks.Query("today");
+        var running = new JsonArray();
+        foreach (var r in hub.Scripts.Runs.Where(r => r.Running)) running.Add((JsonNode)new JsonObject { ["run"] = r.Id, ["name"] = r.Name });
+        return new JsonObject
+        {
+            ["now"] = now.ToString("yyyy-MM-dd HH:mm dddd", System.Globalization.CultureInfo.GetCultureInfo("zh-CN")),
+            ["today"] = TaskArray(today),
+            ["overdueCount"] = today.Count(t => t.IsOverdue(now)),
+            ["openCount"] = hub.Tasks.Query("open").Count,
+            ["upcoming"] = TaskArray(hub.Tasks.Query("upcoming").Take(5)),
+            ["completedThisWeek"] = hub.Tasks.CompletedSince(monday),
+            ["runningScripts"] = running,
+        };
+    }
+
+    // ---------- 读参数 ----------
+
+    private void Apply(TaskItem t, JsonObject a)
+    {
+        if (Str(a, "title") is { } title) t.Title = title;
+        if (Str(a, "notes") is { } notes) t.Notes = notes;
+        if (Str(a, "project") is { } project) t.Project = project;
+        if (Str(a, "status") is { } status)
+            t.Status = TaskStatuses.IsKnown(status) ? status : throw new ApiException(400, "status 只能是 todo、doing、done");
+        if (Str(a, "repeat") is { } repeat)
+            t.Repeat = repeat.Length == 0 ? null : TaskRepeats.IsKnown(repeat) ? repeat : throw new ApiException(400, "repeat 只能是 daily、workdays、weekly、monthly");
+        if (Int(a, "priority") is { } p) t.Priority = p;
+        if (Str(a, "due") is { } due)
+            t.Due = due.Trim().Length == 0 ? null : QuickAddParser.ParseDate(due, hub.Tasks.Now) ?? throw new ApiException(400, $"看不懂日期：{due}");
+        if (Str(a, "time") is { } time)
+            t.Time = time.Trim().Length == 0 ? null : QuickAddParser.ParseTime(time) ?? throw new ApiException(400, $"看不懂时间：{time}");
+        if (t.Time is not null && t.Due is null) t.Due = DateOnly.FromDateTime(hub.Tasks.Now);
+        if (a["tags"] is JsonArray tags) t.Tags = tags.Select(x => x?.ToString() ?? "").ToList();
+        if (a["steps"] is JsonArray steps)
+            t.Steps = steps.Select(x => x is JsonObject o
+                ? new TaskStep { Text = Str(o, "text") ?? "", Done = o["done"]?.ToString() == "true" }
+                : new TaskStep { Text = x?.ToString() ?? "" }).ToList();
+    }
+
+    /// <summary>字段不存在返回 null；写了 null 按空字符串处理，表示清空。</summary>
+    private static string? Str(JsonObject a, string key) => a.TryGetPropertyValue(key, out var v) ? v?.ToString() ?? "" : null;
+    private static int? Int(JsonObject a, string key) => int.TryParse(Str(a, key), out var n) ? n : null;
+
+    private static string Need(JsonObject a, string key) =>
+        Str(a, key) is { Length: > 0 } s ? s : throw new ApiException(400, $"缺少 {key}");
+
+    private Item NeedItem(JsonObject a) =>
+        hub.FindItem(Need(a, "id")) ?? throw new ApiException(404, $"没有这个条目：{Str(a, "id")}，先用 list_items 查 id");
+
+    private static ApiException NoTask(JsonObject a) => new(404, $"没有这条任务：{Str(a, "id")}");
+
+    // ---------- 输出 ----------
+
+    private static JsonObject Ok(string message) => new() { ["ok"] = true, ["message"] = message };
+
+    private JsonNode TaskJson(TaskItem t)
+    {
+        var o = JsonSerializer.SerializeToNode(t, LauncherJson.Default.TaskItem)!.AsObject();
+        o.Remove("reminded");
+        if (t.IsOverdue(hub.Tasks.Now)) o["overdue"] = true;
+        return o;
+    }
+
+    private JsonArray TaskArray(IEnumerable<TaskItem> tasks) => new(tasks.Select(t => (JsonNode?)TaskJson(t)).ToArray());
+
+    private static JsonObject ItemJson(Item i)
+    {
+        var o = new JsonObject { ["id"] = i.Id, ["name"] = i.Name, ["type"] = i.Type, ["group"] = i.Group, ["target"] = i.Target };
+        if (i.Type == ItemTypes.Script) o["allowed"] = i.AllowApi;
+        return o;
+    }
+
+    private static JsonObject RunJson(ScriptRun r) => new()
+    {
+        ["run"] = r.Id, ["name"] = r.Name, ["running"] = r.Running, ["exitCode"] = r.ExitCode, ["output"] = r.Output(),
+    };
+}

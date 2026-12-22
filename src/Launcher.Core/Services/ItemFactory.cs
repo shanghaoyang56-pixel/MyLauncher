@@ -27,6 +27,7 @@ public static class ItemFactory
         if (Directory.Exists(expanded)) return ItemTypes.Folder;
 
         var ext = Path.GetExtension(expanded).ToLowerInvariant();
+        if (ext is ".ps1" or ".py") return ItemTypes.Script;
         return ext is ".exe" or ".lnk" or ".bat" or ".cmd" or ".appref-ms" ? ItemTypes.App : ItemTypes.File;
     }
 

@@ -35,6 +35,9 @@ public sealed class LauncherSettings
     /// <summary>壁纸上盖一层暗色，0 到 0.8，越大越暗，图标文字越清楚。</summary>
     public double WallpaperDim { get; set; } = 0.25;
 
+    /// <summary>没选图片时内置远山的时段：auto（跟随时间）/ dawn / day / dusk / night。</summary>
+    public string Scene { get; set; } = "auto";
+
     /// <summary>工作台小窗的宽和高（与 DPI 无关的像素，150% 缩放下实际占 1.5 倍屏幕像素）。</summary>
     public int WindowWidth { get; set; } = 960;
     public int WindowHeight { get; set; } = 600;
@@ -87,12 +90,18 @@ public sealed class Item
     public string Group { get; set; } = "";
     public string Name { get; set; } = "";
 
-    /// <summary>app / folder / file / url / ai-web / ai-prompt，见 <see cref="ItemTypes"/>。</summary>
+    /// <summary>app / folder / file / url / script / ai-web / ai-prompt，见 <see cref="ItemTypes"/>。</summary>
     public string Type { get; set; } = "";
 
     public string? Target { get; set; }
     public string? Args { get; set; }
     public bool RunAsAdmin { get; set; }
+
+    /// <summary>script 条目的工作目录，空则用脚本所在文件夹。</summary>
+    public string? WorkDir { get; set; }
+
+    /// <summary>script 条目是否允许 AI 通过接口运行，默认不允许。</summary>
+    public bool AllowApi { get; set; }
     public string? Hotkey { get; set; }
     public string? Icon { get; set; }
 
@@ -116,6 +125,8 @@ public static class ItemTypes
     public const string Folder = "folder";
     public const string File = "file";
     public const string Url = "url";
+    /// <summary>在后台运行并收集输出的脚本或命令。</summary>
+    public const string Script = "script";
     public const string AiWeb = "ai-web";
     public const string AiPrompt = "ai-prompt";
 }
