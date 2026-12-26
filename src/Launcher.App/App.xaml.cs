@@ -6,6 +6,7 @@ using Launcher.App.Hotkeys;
 using Launcher.App.Interop;
 using Launcher.App.Services;
 using Launcher.App.Views;
+using Launcher.Core.Services;
 
 namespace Launcher.App;
 
@@ -90,11 +91,14 @@ public partial class App : Application
         _clipboard = new ClipboardWatcher(text => Hub.Clipboard.Add(text, DateTime.Now));
         Hub.ConfigChanged += () => OnUi(ApplyFeatures);
         _release = Timer(20, () => { _release.Stop(); ReleaseWindow(); });
-        _reminders = Timer(20, Remind);
-        _reminders.Start();
+        // 提醒不再每 20 秒查一次：算好下一条的时间，到点再醒。任务变了、电脑醒来、改了系统时间都重算
+        _reminders = Timer(60, Remind);
+        Hub.Tasks.Changed += () => OnUi(ScheduleReminders);
+        _tray.ClockChanged += () => OnUi(ScheduleReminders);
 
         ReloadConfig(showSuccess: false, isStartup: true);
         WatchConfigFile();
+        ScheduleReminders();
         _release.Start(); // 启动用过的内存也收一次
 
         if (e.Args.Contains("--show")) ShowPanel();
@@ -253,7 +257,60 @@ public partial class App : Application
             GC.WaitForPendingFinalizers();
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             NativeMethods.SetProcessWorkingSetSize(NativeMethods.GetCurrentProcess(), -1, -1);
+            IdleSample = Sample();
         });
+    }
+
+    // ---------- 内存明细 ----------
+
+    /// <summary>上一次窗口收起、回收完以后量的内存，常驻托盘时就是这个数。</summary>
+    public MemorySample? IdleSample { get; private set; }
+
+    private static MemorySample Sample()
+    {
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        return new MemorySample(DateTime.Now, me.WorkingSet64, me.PrivateMemorySize64, GC.GetTotalMemory(false), GC.GetGCMemoryInfo().TotalCommittedBytes);
+    }
+
+    public MemoryReport MemoryNow()
+    {
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        var clips = Hub.Clipboard.Items;
+        var (iconFiles, iconBytes) = IconFiles.CacheSize();
+        return new MemoryReport
+        {
+            Now = Sample(),
+            Idle = IdleSample,
+            WindowOpen = _window is { IsVisible: true },
+            Items = Hub.Config.Items.Count,
+            StartMenuItems = StartMenu.Count,
+            ClipboardItems = clips.Count,
+            ClipboardChars = clips.Sum(c => (long)c.Text.Length),
+            Tasks = Hub.Tasks.All().Count,
+            IconFiles = iconFiles,
+            IconBytes = iconBytes,
+            Threads = me.Threads.Count,
+            Handles = me.HandleCount,
+            JitMethods = System.Runtime.JitInfo.GetCompiledMethodCount(),
+            JitTime = System.Runtime.JitInfo.GetCompilationTime(),
+            Precompiled = IsPrecompiled(),
+            Uptime = DateTime.Now - me.StartTime,
+            Runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
+        };
+    }
+
+    /// <summary>本程序是不是用发布脚本预编译过（ReadyToRun）：看程序文件里有没有预编好的机器码。</summary>
+    private static bool IsPrecompiled()
+    {
+        try
+        {
+            var path = typeof(App).Assembly.Location;
+            if (string.IsNullOrEmpty(path)) return false;
+            using var fs = File.OpenRead(path);
+            using var pe = new System.Reflection.PortableExecutable.PEReader(fs);
+            return pe.PEHeaders.CorHeader?.ManagedNativeHeaderDirectory.Size > 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException) { return false; }
     }
 
     // ---------- 通知 ----------
@@ -264,9 +321,25 @@ public partial class App : Application
         _tray.ShowBalloon(title, text, isError);
     }
 
+    /// <summary>最长隔多久醒一次兜底（计时器在睡眠里可能停表），平时按下一条提醒的时间醒。</summary>
+    private static readonly TimeSpan ReminderCheckMax = TimeSpan.FromMinutes(30);
+
+    private void ScheduleReminders()
+    {
+        _reminders.Stop();
+        if (Hub.Tasks.NextReminderAt() is not { } next) return; // 没有要提醒的任务就不醒
+        var wait = next - Hub.Tasks.Now;
+        if (wait < TimeSpan.FromSeconds(1)) wait = TimeSpan.FromSeconds(1);
+        if (wait > ReminderCheckMax) wait = ReminderCheckMax;
+        _reminders.Interval = wait + TimeSpan.FromMilliseconds(500);
+        _reminders.Start();
+    }
+
     private void Remind()
     {
+        _reminders.Stop();
         var due = Hub.Tasks.TakeReminders();
+        ScheduleReminders(); // 取走的任务不会再算进去；TakeReminders 存盘不一定触发 Changed
         if (due.Count == 0) return;
         Balloon(due.Count == 1 ? "该做了：" + due[0].Title : $"有 {due.Count} 件事到点了",
             due.Count == 1 ? $"{due[0].Time:HH\\:mm}{(due[0].Project is { } p ? "  #" + p : "")}{(due[0].Notes is { } n ? "\n" + n : "")}" : string.Join("\n", due.Select(t => $"{t.Time:HH\\:mm} {t.Title}")),

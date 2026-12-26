@@ -8,6 +8,7 @@ namespace Launcher.App;
 public sealed class TrayIcon : IDisposable
 {
     private const uint WM_TRAY = 0x8001;
+    private const int WM_TIMECHANGE = 0x001E, WM_POWERBROADCAST = 0x0218, PBT_APMRESUMEAUTOMATIC = 0x12, PBT_APMRESUMESUSPEND = 0x7;
     private const uint WM_LBUTTONUP = 0x0202, WM_RBUTTONUP = 0x0205, NIN_BALLOONUSERCLICK = 0x0405;
     private const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2;
     private const uint NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_INFO = 0x10;
@@ -19,6 +20,8 @@ public sealed class TrayIcon : IDisposable
 
     public event Action? Clicked;
     public event Action? BalloonClicked;
+    /// <summary>电脑从睡眠醒来，或者系统时间被改了。这个窗口是隐藏的顶层窗口，能收到这两种广播。</summary>
+    public event Action? ClockChanged;
 
     public TrayIcon(List<(string Text, Action? Run)> menu)
     {
@@ -64,6 +67,10 @@ public sealed class TrayIcon : IDisposable
         {
             _data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
             NativeMethods.Shell_NotifyIcon(NIM_ADD, ref _data);
+        }
+        else if (msg == WM_TIMECHANGE || (msg == WM_POWERBROADCAST && wParam.ToInt64() is PBT_APMRESUMEAUTOMATIC or PBT_APMRESUMESUSPEND))
+        {
+            ClockChanged?.Invoke();
         }
         else if ((uint)msg == WM_TRAY)
         {

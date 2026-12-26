@@ -130,13 +130,13 @@
 dotnet run --project src/Launcher.App -c Release
 ```
 
-发布成平时用的版本（提前编译好，第一次呼出更快）：
+发布成平时用的版本：先在托盘图标上右键退出正在运行的 MyLauncher，再双击仓库根目录的 `publish.cmd`。它会提前把代码编成机器码（ReadyToRun），启动和第一次搜索不用临时编译，内存更少、打开更快。第一次发布要联网下载预编译工具。脚本只在仓库里生成 `publish` 文件夹，等于运行：
 
 ```powershell
 dotnet publish src/Launcher.App -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=true -o publish
 ```
 
-运行 `publish\MyLauncher.exe`，开机自启在设置里打开。带 `--show` 启动会直接弹出窗口；已经在运行时再启动一次，等于呼出窗口。
+运行 `publish\MyLauncher.exe`，开机自启在设置 → 启动和收起里打开。设置 → 数据 → 内存明细里“临时编译”那一行会写“已预编译”。带 `--show` 启动会直接弹出窗口；已经在运行时再启动一次，等于呼出窗口。
 
 ## 给 AI 用的接口
 
@@ -201,6 +201,8 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 - 剪贴板历史一条最多 2 万字，50 条加起来 2 MB 左右；默认只在内存里
 - 快捷方式直接按文件格式读，不经过系统脚本组件（WScript.Shell），扫开始菜单时不再加载一整套 COM 互操作
 - 毛玻璃底图只在背景、暗度或窗口大小变了时才重画；下载图标用的网络连接在窗口关掉、没有下载时放掉
+- 提醒不再每 20 秒检查一次：算好下一条任务的时间，到点再醒；没有带时间的任务就不醒。电脑从睡眠醒来或改了系统时间会重算，最长 30 分钟兜底醒一次
+- 设置 → 数据 → 内存明细：收起后（平时待在托盘里）和现在的内存、条目数、剪贴板、线程、临时编译次数，点“复制”能拿到整段文字
 
 设置最下面可以看到当前占用。
 
@@ -272,6 +274,8 @@ src/Launcher.Core/        不依赖界面，可单独测试
   Services/SearchMatcher, PinyinTable   拼音、首字母打分；拼音表由 tools/PinyinTable/gen.cs 生成，数据来自 ToolGood.Words.Pinyin（MIT）
   Services/UsageStore       打开次数
   Services/StartMenuScanner, Calculator, ClipboardHistory
+  Services/LnkReader        直接按文件格式读 .lnk 快捷方式
+  Services/MemoryReport     设置里的内存明细
 src/Launcher.App/         WPF 界面
   App.xaml.cs               托盘、热键、提醒、窗口的创建和释放
   Services/StartMenuIndex, ClipboardWatcher, FileSearch   开始菜单、剪贴板监听、Everything
@@ -279,6 +283,7 @@ src/Launcher.App/         WPF 界面
   Views/MainWindow.*        主窗口，按图标、任务、面板拆分
   Views/Theme.xaml          控件样式；颜色和图标在 Palette.cs
 tests/                    单元测试：dotnet test MyLauncher.sln
+publish.cmd               一键发布（预编译）
 ```
 
 ## 还没做的

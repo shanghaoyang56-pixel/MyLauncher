@@ -866,10 +866,15 @@ public partial class MainWindow
         var config = Ui.Button("PaperButton", "打开", _app.OpenConfigFile);
         var folder = Ui.Button("PaperButton", "打开", _app.OpenDataFolder);
         var engine = Ui.Segments(Engines, s.SearchEngine, v => SaveSettings(x => x.SearchEngine = v));
-        var memory = Ui.Text("", 13, Palette.InkDim);
-
-        using var me = System.Diagnostics.Process.GetCurrentProcess();
-        memory.Text = $"{me.WorkingSet64 / 1048576.0:0} MB";
+        // 内存明细：每一行一个数，最后一个按钮复制成整段文字
+        var report = _app.MemoryNow();
+        var memoryRows = report.Rows().Select(r => (UIElement)Ui.Row(r.Name, Ui.Text(r.Value, 13, Palette.InkDim))).ToList();
+        var copyMemory = Ui.Button("PaperButton", "复制", () =>
+        {
+            var text = _app.MemoryNow().ToText();
+            ShowToast(CopyText(text) ? "内存明细已复制，可以直接发给我" : "没能复制", false);
+        });
+        memoryRows.Add(Ui.Row("复制明细", copyMemory));
         static StackPanel Pair(params UIElement[] items)
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal };
@@ -922,7 +927,8 @@ public partial class MainWindow
             ]),
             ("数据", Icons.Folder, "#007AFF",
             [
-                Ui.Group(null, "窗口收起 20 秒后会释放界面占用的内存。", Ui.Row("配置文件", config), Ui.Row("数据文件夹", folder), Ui.Row("现在占用内存", memory)),
+                Ui.Group(null, null, Ui.Row("配置文件", config), Ui.Row("数据文件夹", folder)),
+                Ui.Group("内存明细", "窗口收起 20 秒后会释放界面占用的内存，“收起后”就是平时待在托盘里的数。", memoryRows.ToArray()),
             ]),
         ];
         // “和 AI 一起做”收起时，起草计划的设置也不显示

@@ -211,6 +211,26 @@ public sealed class TaskStore
         }
     }
 
+    /// <summary>
+    /// 下一次该检查提醒的时间：最早一条还没提醒过、没做完的任务的时间。
+    /// 已经到点但还没取走的返回现在；没有要提醒的返回 null。
+    /// </summary>
+    public DateTime? NextReminderAt()
+    {
+        var now = _now();
+        lock (_gate)
+        {
+            DateTime? next = null;
+            foreach (var t in _tasks)
+            {
+                if (t.Deleted is not null || t.IsDone || t.DueAt is not { } at || t.Reminded == at || at <= now.AddHours(-12)) continue;
+                var when = at <= now ? now : at;
+                if (next is null || when < next) next = when;
+            }
+            return next;
+        }
+    }
+
     // ---------- 内部 ----------
 
     private TaskItem? Find(string? id) => _tasks.Find(t => t.Id == id && t.Deleted is null);

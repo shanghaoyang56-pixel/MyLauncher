@@ -43,6 +43,17 @@ public sealed class IconService : IDisposable
         Directory.CreateDirectory(_iconDir);
     }
 
+    /// <summary>硬盘上缓存的图标有几个、一共多大。</summary>
+    public (int Files, long Bytes) CacheSize()
+    {
+        try
+        {
+            var files = new DirectoryInfo(_iconDir).GetFiles();
+            return (files.Length, files.Sum(f => f.Length));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (0, 0); }
+    }
+
     /// <summary>没有在下载的图标时，把下载用的 HttpClient 放掉（连接池和缓冲区），下次要下载再建。</summary>
     public void ReleaseIdle()
     {

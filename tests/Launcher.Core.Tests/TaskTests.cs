@@ -131,6 +131,23 @@ public sealed class TaskStoreTests : IDisposable
     }
 
     [Fact]
+    public void NextReminderIsEarliestPendingTime()
+    {
+        var s = Open();
+        Assert.Null(s.NextReminderAt());
+        s.Add(new TaskItem { Title = "下午", Due = new(2026, 12, 22), Time = new(15, 0) });
+        var early = s.Add(new TaskItem { Title = "上午", Due = new(2026, 12, 22), Time = new(10, 30) });
+        s.Add(new TaskItem { Title = "没时间", Due = new(2026, 12, 22) });
+        Assert.Equal(new DateTime(2026, 12, 22, 10, 30, 0), s.NextReminderAt());
+        _now = _now.AddMinutes(45); // 10:45，上午那条到点了还没取
+        Assert.Equal(_now, s.NextReminderAt());
+        s.TakeReminders();
+        Assert.Equal(new DateTime(2026, 12, 22, 15, 0, 0), s.NextReminderAt());
+        s.Update(early.Id, x => x.Time = new(16, 0));
+        Assert.Equal(new DateTime(2026, 12, 22, 15, 0, 0), s.NextReminderAt());
+    }
+
+    [Fact]
     public void MigratesOldTodosOnce()
     {
         File.WriteAllText(Path.Combine(_dir, "widgets.json"), """{"todos":[{"id":"t1","text":"示例","done":true},{"id":"tx","text":"回复邮件","done":false}]}""");

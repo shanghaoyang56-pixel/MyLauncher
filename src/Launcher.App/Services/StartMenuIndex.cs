@@ -17,6 +17,8 @@ public sealed class StartMenuIndex
 
     public event Action? Changed;
 
+    public int Count => _entries.Count;
+
     public void RefreshIfStale(bool force = false)
     {
         if (!force && DateTime.UtcNow - _scannedAt < MaxAge) return;
