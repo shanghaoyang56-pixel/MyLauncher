@@ -127,9 +127,12 @@ public sealed class TilePanel : Panel
 
     private UIElement Child(int i) => Order is null ? InternalChildren[i] : Order[i];
 
+    /// <summary>这么宽能排几列，和排版时的算法一样。</summary>
+    public static int ColumnsFor(double width, double cellWidth) => Math.Max(1, (int)((width + MinGap) / (cellWidth + MinGap)));
+
     private (int Columns, double Step, Rect[] Cells, int Rows) Pack(double width)
     {
-        var cols = Math.Max(1, (int)((width + MinGap) / (CellWidth + MinGap)));
+        var cols = ColumnsFor(width, CellWidth);
         var used = new HashSet<(int, int)>();
         var cells = new Rect[InternalChildren.Count];
         var rows = 0;
@@ -216,12 +219,19 @@ public sealed class ClockDial : FrameworkElement
         Point At(double turn, double length) => new(c.X + Math.Sin(turn * Math.Tau) * length * r, c.Y - Math.Cos(turn * Math.Tau) * length * r);
         Pen Line(Color color, double width, byte alpha) => new(new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B)), width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         var light = Ink.R > 200 && Ink.G > 200 && Ink.B > 200;
-        dc.DrawEllipse(new SolidColorBrush(light ? Color.FromArgb(26, 0, 0, 0) : Color.FromArgb(255, 0xFA, 0xF9, 0xF5)), Line(Ink, 1.4, (byte)(light ? 220 : 60)), c, r, r);
-        for (var i = 0; i < 60; i++)
-            dc.DrawLine(Line(Ink, i % 5 == 0 ? 1.6 : 0.8, (byte)(i % 5 == 0 ? (light ? 230 : 170) : (light ? 130 : 70))), At(i / 60.0, i % 5 == 0 ? 0.84 : 0.89), At(i / 60.0, 0.93));
+        // 表盘：很浅的底、细边，只画 12 个刻度（3、6、9、12 点粗一点），指针细长，中心一个陶土色圆点
+        dc.DrawEllipse(new SolidColorBrush(light ? Color.FromArgb(26, 0, 0, 0) : Color.FromRgb(0xFA, 0xF9, 0xF5)),
+            light ? Line(Ink, 1.2, 200) : new Pen(new SolidColorBrush(Color.FromRgb(0xE6, 0xE2, 0xD6)), 1.2), c, r, r);
+        for (var i = 0; i < 12; i++)
+        {
+            var big = i % 3 == 0;
+            dc.DrawLine(Line(Ink, big ? 2 : 1.4, (byte)(big ? (light ? 240 : 190) : (light ? 150 : 85))), At(i / 12.0, big ? 0.78 : 0.83), At(i / 12.0, 0.9));
+        }
         var minute = _time.Minute / 60.0;
-        dc.DrawLine(Line(Ink, 3.4, 255), At((_time.Hour % 12 + minute) / 12 + 0.5, 0.1), At((_time.Hour % 12 + minute) / 12, 0.5));
-        dc.DrawLine(Line(Hand, 2.2, 255), At(minute + 0.5, 0.12), At(minute, 0.76));
-        dc.DrawEllipse(new SolidColorBrush(Hand), null, c, 3, 3);
+        var hour = (_time.Hour % 12 + minute) / 12;
+        dc.DrawLine(Line(Ink, 3.6, 255), At(hour + 0.5, 0.09), At(hour, 0.47));
+        dc.DrawLine(Line(Ink, 2.6, 255), At(minute + 0.5, 0.11), At(minute, 0.7));
+        dc.DrawEllipse(new SolidColorBrush(Hand), null, c, 3.6, 3.6);
+        dc.DrawEllipse(new SolidColorBrush(light ? Color.FromArgb(120, 0, 0, 0) : Colors.White), null, c, 1.3, 1.3);
     }
 }

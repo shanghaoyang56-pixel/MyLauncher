@@ -21,7 +21,7 @@ public partial class MainWindow
         };
         EngineButton.Click += (_, _) =>
         {
-            var menu = new ContextMenu { PlacementTarget = EngineButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            var menu = new ContextMenu { PlacementTarget = EngineButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, HorizontalOffset = -20 };
             foreach (var (id, name) in Engines) menu.Items.Add(Ui.MenuItem(name, () => SaveSettings(s => s.SearchEngine = id)));
             menu.IsOpen = true;
         };
@@ -51,17 +51,26 @@ public partial class MainWindow
         Tiles.Children.Clear();
         if (_page == _hub.Config.Groups[0].Id)
         {
-            if (_hub.Config.Settings.ShowAnniversary) Tiles.Children.Add(Widget(ref _anniversaryTile, _anniversary, "纪念日", 4, 2));
-            if (_hub.Config.Settings.ShowTodo) Tiles.Children.Add(Widget(ref _todoTile, _todayCard, "待办", 3, 2));
+            // 两张卡片正好排满第一行：一共几列按窗口宽度算，纪念日占一半（单数时多一列）
+            var s = _hub.Config.Settings;
+            var cols = TilePanel.ColumnsFor(s.WindowWidth - 2 * 56 + 26, Tiles.CellWidth);
+            int left = s.ShowTodo ? (cols + 1) / 2 : Math.Min(cols, 5), right = s.ShowAnniversary ? cols - left : Math.Min(cols, 5);
+            if (s.ShowAnniversary) Tiles.Children.Add(Widget(ref _anniversaryTile, _anniversary, left));
+            if (s.ShowTodo) Tiles.Children.Add(Widget(ref _todoTile, _todayCard, Math.Max(1, right)));
         }
         var shown = ConfigService.ItemsForGroup(_hub.Config, _page);
         foreach (var item in shown) Tiles.Children.Add(Tile(item));
         if (_page == _hub.Config.Groups[0].Id && _hub.Config.Settings.ShowFrequent) AddFrequentTiles(shown);
 
-        var add = new Border
+        // “添加”画成虚线框，和真的图标分开
+        var add = new Grid
         {
-            Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(IconSize * 0.25), Background = Palette.Tint,
-            BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), Child = Icons.Draw(Icons.Plus, 22, Palette.TextDim),
+            Width = IconSize, Height = IconSize,
+            Children =
+            {
+                new System.Windows.Shapes.Rectangle { RadiusX = IconSize * 0.27, RadiusY = IconSize * 0.27, Stroke = Palette.Dash, StrokeThickness = 1.5, StrokeDashArray = [3, 2.5], Fill = Brushes.Transparent },
+                Icons.Draw(Icons.Plus, 20, Palette.Caption, 1.8),
+            },
         };
         Tiles.Children.Add(TileButton(add, "添加", "添加网址、程序、文件夹或脚本", () => OpenItemSheet(null)));
     }
@@ -92,17 +101,13 @@ public partial class MainWindow
 
     private Grid? _anniversaryTile, _todoTile;
 
-    /// <summary>小组件：上面是卡片，左右边缘和图标对齐，下面和图标一样带名字。</summary>
-    private Grid Widget(ref Grid? tile, FrameworkElement card, string name, int cols, int rows)
+    /// <summary>小组件：占两行高，左右边缘和图标对齐；下面留出一点空，和图标那一行分开。</summary>
+    private Grid Widget(ref Grid? tile, FrameworkElement card, int cols)
     {
-        if (tile is null)
-        {
-            var label = Label(name);
-            Grid.SetRow(label, 1);
-            tile = new Grid { RowDefinitions = { new(), new() { Height = GridLength.Auto } }, Children = { card, label } };
-            TilePanel.SetSpan(tile, new Size(cols, rows));
-        }
-        card.Margin = new Thickness((Tiles.CellWidth - IconSize) / 2, 0, (Tiles.CellWidth - IconSize) / 2, 0);
+        tile ??= new Grid { Children = { card } };
+        TilePanel.SetSpan(tile, new Size(cols, 2));
+        var inset = (Tiles.CellWidth - IconSize) / 2;
+        card.Margin = new Thickness(inset, 0, inset, 16);
         return tile;
     }
 
@@ -118,9 +123,9 @@ public partial class MainWindow
             t.HorizontalAlignment = HorizontalAlignment.Center;
             return t;
         }
-        var grid = new Grid { Height = 16, Margin = new Thickness(0, 7, 0, 3) };
+        var grid = new Grid { Height = 16, Margin = new Thickness(0, 8, 0, 2) };
         if (_onPhoto) { grid.Children.Add(Text(ShadeBrush).Margin(0, 1.2)); grid.Children.Add(Text(Brushes.White)); }
-        else grid.Children.Add(Text(Palette.Text));
+        else grid.Children.Add(Text(Palette.Label));
         return grid;
     }
 
@@ -147,7 +152,7 @@ public partial class MainWindow
 
     private FrameworkElement IconFor(Item item, double size)
     {
-        var box = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.25), HorizontalAlignment = HorizontalAlignment.Center };
+        var box = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.27), HorizontalAlignment = HorizontalAlignment.Center };
         var cached = _icons.GetOrQueue(item);
         if (cached is { } c)
         {
@@ -156,7 +161,7 @@ public partial class MainWindow
             if (image is not null)
             {
                 box.Background = Brushes.White;
-                box.BorderBrush = Palette.Line;
+                box.BorderBrush = Palette.GlassEdge;
                 box.BorderThickness = new Thickness(1); // 白色图标在米白底上靠这道细边分出来
                 if (c.Full && FillsEdge(image)) // 白底上再铺图，图标四角透明也不会漏出壁纸
                     box.Child = new Border { CornerRadius = box.CornerRadius, Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill } };
@@ -165,13 +170,17 @@ public partial class MainWindow
                 return box;
             }
         }
-        box.Background = Palette.ForName(item.Name);
-        if (item.Type == ItemTypes.Script) box.Child = Icons.Draw(Icons.Script, size * 0.5, Brushes.White, 1.9);
+        // 没有图标：浅色底上写首字（衬线体），脚本画一个命令行符号
+        var (back, fore) = Palette.ForName(item.Name);
+        box.Background = back;
+        if (item.Type == ItemTypes.Script) box.Child = Icons.Draw(Icons.Script, size * 0.46, fore, 2);
         else
         {
             var first = item.Name.Length > 0 ? System.Globalization.StringInfo.GetNextTextElement(item.Name).ToUpperInvariant() : "?";
-            var t = Ui.Text(first, size * 0.4, Brushes.White, bold: true);
+            var t = Ui.Text(first, size * 0.42, fore);
+            t.FontFamily = Palette.Serif;
             t.HorizontalAlignment = HorizontalAlignment.Center;
+            t.Margin = new Thickness(0, 0, 0, size * 0.03);
             box.Child = t;
         }
         return box;
@@ -318,9 +327,10 @@ public partial class MainWindow
     private void RefreshSearchBar()
     {
         var engine = Engines.FirstOrDefault(e => e.Id == _hub.Config.Settings.SearchEngine, Engines[0]);
-        EngineButton.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Icons.Draw(Icons.Search, 18, Palette.TextDim, 1.9), Icons.Draw(Icons.Chevron, 12, Palette.TextDim, 2.2).Margin(3) } };
-        EngineButton.ToolTip = $"现在用{engine.Name}，点击切换";
-        SearchBox.Tag = "搜索程序、文件、网页，+ 记任务，v 加空格看剪贴板";
+        SearchIcon.Content = Icons.Draw(Icons.Search, 18, Palette.Caption, 1.9);
+        EngineButton.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Text(engine.Name, 12.5), Icons.Draw(Icons.Chevron, 12, Palette.Caption, 2.2).Margin(4) } };
+        EngineButton.ToolTip = $"网页搜索现在用{engine.Name}，点击切换";
+        SearchBox.Tag = "搜索程序、文件和网页，+ 开头记任务";
     }
 
     private void RefreshResults()
@@ -334,6 +344,7 @@ public partial class MainWindow
         if (q[0] is '+' or '＋')
         {
             var rest = q[1..].Trim();
+            SetFooter("可以写日期、时间、#项目、!高", "回车 记下", "Esc 清空");
             if (rest.Length == 0) { AddResult(Badge(Icons.Tasks), "继续输入任务，例如 明天15:00 交周报 #工作 !高", "", _ => { }); Select(0); return; }
             var draft = QuickAddParser.Parse(rest, DateTime.Now);
             AddResult(Badge(Icons.Plus), "记任务：" + draft.Title, Meta(draft), _ =>
@@ -349,10 +360,12 @@ public partial class MainWindow
         var raw = SearchBox.Text.TrimStart();
         if (raw.StartsWith("v ", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("jt ", StringComparison.OrdinalIgnoreCase))
         {
+            SetFooter("右键可以删掉一条", "回车 粘贴", "Ctrl+回车 只复制");
             ShowClips(raw[(raw.IndexOf(' ') + 1)..].Trim());
             return;
         }
 
+        SetFooter("v 加空格 看剪贴板", "↑↓ 选择", "回车 打开", "Ctrl+回车 管理员运行");
         if (Calculator.LooksLikeMath(q) && Calculator.TryEvaluate(q, out var value))
         {
             var answer = Calculator.Format(value);
@@ -451,15 +464,27 @@ public partial class MainWindow
 
     private static FrameworkElement Badge(string icon) => new Border
     {
-        Width = 28, Height = 28, CornerRadius = new CornerRadius(7), Background = Palette.GlassHover, Child = Icons.Draw(icon, 16, Palette.Text, 2),
+        Width = 30, Height = 30, CornerRadius = new CornerRadius(8), Background = Palette.Selected, Child = Icons.Draw(icon, 16, Palette.TextDim, 1.9),
     };
 
     private static FrameworkElement TextBadge(string text)
     {
-        var t = Ui.Text(text, 16, Palette.Accent);
+        var t = Ui.Text(text, 17, Palette.Accent);
+        t.FontFamily = Palette.Serif;
         t.HorizontalAlignment = HorizontalAlignment.Center;
         t.VerticalAlignment = VerticalAlignment.Center;
-        return new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(7), Background = Palette.GlassHover, Child = t };
+        return new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(8), Background = Palette.AccentSoft, Child = t };
+    }
+
+    /// <summary>结果下面一行浅色的按键提示，左边是常用按键，右边一条小技巧。</summary>
+    private void SetFooter(string right, params string[] keys)
+    {
+        var row = new DockPanel();
+        row.Children.Add(Ui.Text(right, 11.5, Palette.Caption).Dock(Dock.Right));
+        var left = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var k in keys) left.Children.Add(Ui.Text(k, 11.5, Palette.Caption).Margin(0, 0, 16));
+        row.Children.Add(left);
+        ResultFooter.Child = row;
     }
 
     private void AddResult(FrameworkElement icon, string text, string meta, Action<bool> run, ContextMenu? menu = null)
@@ -468,9 +493,9 @@ public partial class MainWindow
         _resultActions.Add(run);
         var row = new DockPanel();
         row.Children.Add(icon.Dock(Dock.Left));
-        row.Children.Add(Ui.Text(meta, 11.5, Palette.TextDim).Margin(12).Dock(Dock.Right));
-        row.Children.Add(Ui.Text(text, 13).Margin(10));
-        var box = new Border { Child = row, Padding = new Thickness(8, 5, 12, 5), CornerRadius = new CornerRadius(12), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        row.Children.Add(Ui.Text(meta, 12, Palette.Caption).Margin(12).Dock(Dock.Right));
+        row.Children.Add(Ui.Text(text, 13.5).Margin(12));
+        var box = new Border { Child = row, Height = 44, Padding = new Thickness(8, 0, 12, 0), CornerRadius = new CornerRadius(12), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         box.MouseEnter += (_, _) => Select(index);
         box.MouseLeftButtonUp += (_, _) => run(false);
         if (menu is not null) box.ContextMenu = menu;
@@ -482,6 +507,6 @@ public partial class MainWindow
         var n = ResultList.Children.Count;
         if (n == 0) return;
         _selected = (index % n + n) % n;
-        for (var i = 0; i < n; i++) ((Border)ResultList.Children[i]).Background = i == _selected ? Palette.GlassHover : Brushes.Transparent;
+        for (var i = 0; i < n; i++) ((Border)ResultList.Children[i]).Background = i == _selected ? Palette.Selected : Brushes.Transparent;
     }
 }

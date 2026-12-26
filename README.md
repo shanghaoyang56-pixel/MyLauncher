@@ -7,7 +7,7 @@
 ![首页](docs/screenshot.png)
 ![设置](docs/settings.png)
 
-截图里的壁纸和条目都是示例。截图还是远山背景的样子，现在默认已经换成纸色。
+截图里的壁纸和条目都是示例。截图还是旧版远山背景的样子，现在的默认样子见 docs/home.png 和 docs/search.png（照着界面画的示意图，不是程序截图）。
 
 ## 功能
 
@@ -51,6 +51,9 @@
 
 **外观**
 - 默认是仿 Claude 的暖色纸面风格：米白底、白色卡片配细边、陶土色点缀，标题和数字用衬线体
+- 顶部像 Claude 首页一样，一个陶土色星芒加一句衬线体问候（早上好、下午好……），称呼在设置里填；窗口高度小于 560 时省掉这一行
+- 纪念日和今天的待办两张卡片排满第一行，下面是图标；没有图标的条目是浅色底配同色系的首字，“添加”是虚线框
+- 搜索结果下面有一行按键提示，打 + 记任务、v 看剪贴板时提示会跟着变
 - 背景也可以换成内置的远山（跟随时间变色，也可以固定一个时段）或任意图片，暗度可调；换成图片后，图标名字自动改成白字加阴影
 
 ## 和 AI 一起做：你定方向，AI 执行
@@ -186,6 +189,7 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
     "scene": "paper",         // paper / auto / dawn / day / dusk / night
     "sidebar": "auto",        // 分区栏：auto 靠近左边才显示 / always 一直显示
     "showAnniversary": true, "showTodo": true,
+    "nickname": "",           // 问候里的称呼
     "showFrequent": true,     // 首页补上常用的条目
     "indexStartMenu": true,   // 搜索开始菜单里的程序
     "clipboardHistory": true, "keepClipboardHistory": false,

@@ -55,6 +55,9 @@ public sealed class LauncherSettings
     public bool ShowAnniversary { get; set; } = true;
     public bool ShowTodo { get; set; } = true;
 
+    /// <summary>顶部问候里的称呼，空就只写“晚上好”。</summary>
+    public string? Nickname { get; set; }
+
     /// <summary>首页在摆好的图标后面，补上打开过好几次但没摆上来的条目。</summary>
     public bool ShowFrequent { get; set; } = true;
 

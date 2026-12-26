@@ -19,6 +19,13 @@ public static class Palette
     public static readonly Brush Nav = Brush("#F3F1EA");
     public static readonly Brush PaperHover = Brush("#0F4A3F2A");
     public static readonly Brush SearchTint = Brush("#FFFFFF");
+    public static readonly Brush SearchEdge = Brush("#E3DED1");        // 搜索框和结果的边，比卡片稍深一点
+    public static readonly Brush RailTint = Brush("#FBFAF7");
+    public static readonly Brush Label = Brush("#3B3934");            // 图标下的名字，比正文浅一档
+    public static readonly Brush Caption = Brush("#8A867D");          // 卡片里的小字
+    public static readonly Brush Selected = Brush("#F3F0E8");         // 搜索结果选中的一行
+    public static readonly Brush Spark = Brush("#D97757");
+    public static readonly Brush Dash = Brush("#D3CEC1");             // “添加”的虚线框
     public static readonly Brush PopupTint = Brush("#FFFFFF");
     public static readonly Brush Group = Brush("#F5F4EE");            // 设置窗口的底，白色分组浮在上面
     public static readonly Brush Fill = Brush("#F0EEE6");             // 输入框、灰色按钮
@@ -47,20 +54,14 @@ public static class Palette
         return b;
     }
 
-    // 没有图标的条目按名字固定分到一组颜色：陶土、沙色、鼠尾草绿、石板蓝这类暖调，和纸色底放在一起不抢眼
-    private static readonly Brush[] Tiles = new[]
+    // 没有图标的条目按名字固定分到一组颜色：浅色底配同色系的深色字，像 Claude 里的头像，放在纸色底上很安静
+    private static readonly (Brush Back, Brush Fore)[] Tiles = new[]
     {
-        ("#D9876A", "#C46B4F"), ("#CFA765", "#B38B47"), ("#93AB82", "#748F63"), ("#7F97B2", "#617A96"), ("#B48DB0", "#957094"),
-        ("#72A6A2", "#548985"), ("#CC8D8A", "#AF6F6C"), ("#A0957F", "#817662"), ("#8E92C6", "#7074A8"), ("#BE9064", "#A0754B"),
-    }.Select(p =>
-    {
-        Color C(string hex) => (Color)ColorConverter.ConvertFromString(hex);
-        Brush g = new LinearGradientBrush(C(p.Item1), C(p.Item2), 90);
-        g.Freeze();
-        return g;
-    }).ToArray();
+        ("#F6E3DA", "#B5553A"), ("#F3EAD6", "#9A7434"), ("#E6EDDF", "#5F7A4E"), ("#E2E8EF", "#4E6886"), ("#EEE4EE", "#7E5A7B"),
+        ("#DFEBEA", "#3F7672"), ("#F3E2E1", "#A1504C"), ("#ECE8DF", "#6E6450"), ("#E5E6F2", "#565B98"), ("#F1E6DA", "#8D6236"),
+    }.Select(p => ((Brush)Brush(p.Item1), (Brush)Brush(p.Item2))).ToArray();
 
-    public static Brush ForName(string name)
+    public static (Brush Back, Brush Fore) ForName(string name)
     {
         uint h = 0;
         foreach (var r in name.EnumerateRunes()) h = h * 31 + (uint)r.Value;
@@ -73,6 +74,25 @@ public static class Icons
 {
     private const string Plugin = "M4 6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z M13 6a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z M4 15a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z M13 15a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2z";
     public const string Chevron = "M7 10l5 5 5-5";
+
+    /// <summary>Claude 风格的星芒：8 道圆头的光，长短相间，中间一个圆。用填充画。</summary>
+    public static readonly string Spark = MakeSpark();
+
+    private static string MakeSpark()
+    {
+        var sb = new System.Text.StringBuilder();
+        string F(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        for (var i = 0; i < 8; i++)
+        {
+            var a = i / 8.0 * Math.Tau + Math.PI / 8;
+            double len = i % 2 == 1 ? 8.6 : 10.6, w = 1.7, tip = w * 0.6;
+            double x = Math.Cos(a), y = Math.Sin(a), px = -y, py = x;
+            double ax = 12 + x * 2, ay = 12 + y * 2, bx = 12 + x * len, by = 12 + y * len;
+            sb.Append($"M{F(ax + px * w)} {F(ay + py * w)}L{F(bx + px * tip)} {F(by + py * tip)}A{F(tip)} {F(tip)} 0 0 0 {F(bx - px * tip)} {F(by - py * tip)}L{F(ax - px * w)} {F(ay - py * w)}Z ");
+        }
+        sb.Append("M9.6 12a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0z");
+        return sb.ToString();
+    }
     public const string Calendar = "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2z M4 10h16 M8 3v4 M16 3v4";
     public const string Plus = "M12 5v14 M5 12h14";
     public const string Check = "M5 12.5l4.5 4.5 9.5-9.5";

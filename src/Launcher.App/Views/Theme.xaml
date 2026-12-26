@@ -59,10 +59,11 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="B" CornerRadius="8" Padding="8,6" Margin="0,0,0,2" Background="Transparent"><ContentPresenter VerticalAlignment="Center" /></Border>
+                    <Border x:Name="B" CornerRadius="10" Padding="10,7" Margin="0,0,0,2" Background="Transparent"><ContentPresenter VerticalAlignment="Center" /></Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{x:Static v:Palette.PaperHover}" /></Trigger>
-                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="B" Property="Background" Value="{x:Static v:Palette.Accent}" /><Setter Property="Foreground" Value="White" /></Trigger>
+                        <!-- 选中：深一档的暖灰底，字不变色，像 Claude 侧栏 -->
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="B" Property="Background" Value="#E8E4D9" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -91,12 +92,15 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- 次要按钮：白底细边深色字，像 Claude 的次要按钮；主要按钮才用陶土色 -->
     <Style x:Key="PaperButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
-        <Setter Property="Foreground" Value="{x:Static v:Palette.Accent}" />
-        <Setter Property="Background" Value="{x:Static v:Palette.Fill}" />
-        <Setter Property="Padding" Value="14,6.5" />
+        <Setter Property="Foreground" Value="{x:Static v:Palette.Ink}" />
+        <Setter Property="Background" Value="White" />
+        <Setter Property="BorderBrush" Value="#DDD8CB" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="14,6" />
         <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{x:Static v:Palette.FillHover}" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#F7F5EF" /></Trigger>
         </Style.Triggers>
     </Style>
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
@@ -115,6 +119,31 @@
         </Style.Triggers>
     </Style>
     <!-- 列表行：整行可点 -->
+    <!-- 分区栏的按钮：圆角大一点，悬停是很淡的暖灰 -->
+    <Style x:Key="RailButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{x:Static v:Palette.TextDim}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="B" Background="{TemplateBinding Background}" CornerRadius="12">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.75" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{x:Static v:Palette.GlassHover}" />
+                <Setter Property="Foreground" Value="{x:Static v:Palette.Text}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
     <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
         <Setter Property="Foreground" Value="{x:Static v:Palette.Text}" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -135,7 +164,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleX)" To="1.07" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)" To="1.07" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleX)" To="1.05" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)" To="1.05" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.EnterActions>
                             <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#D97757" /></Trigger>

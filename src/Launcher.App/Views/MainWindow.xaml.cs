@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         NativeMethods.SetForegroundWindow(new WindowInteropHelper(this).Handle);
         Tick();
         _clock.Start();
+        RefreshGreeting();
         RefreshTasks(); // 日期可能变了
         SearchBox.Focus();
         SearchBox.SelectAll();
@@ -154,14 +155,33 @@ public partial class MainWindow : Window
         var c = _hub.Config;
         if (_page != TasksPage && c.Groups.All(g => g.Id != _page)) _page = c.Groups.FirstOrDefault()?.Id ?? TasksPage;
         RefreshBackground();
-        SearchBar.Width = Results.Width = Math.Clamp(c.Settings.WindowWidth * 0.52, 420, 640);
+        SearchBar.Width = Results.Width = Math.Clamp(c.Settings.WindowWidth * 0.58, 420, 640);
         RefreshRail();
         ShowRail(RailHost.IsVisible && RailHost.IsMouseOver);
         RefreshAnniversary();
         RefreshSearchBar();
+        RefreshGreeting();
         RefreshPage();
         RefreshTasks();
         Tick();
+    }
+
+    /// <summary>
+    /// 顶部的问候，像 Claude 首页那样一个星芒加一句话。窗口矮于 560 时省掉这一行，把地方留给图标。
+    /// </summary>
+    private void RefreshGreeting()
+    {
+        var s = _hub.Config.Settings;
+        var compact = s.WindowHeight < 560;
+        Greeting.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        HeadRow.Height = new GridLength(compact ? 96 : 150);
+        SearchBar.Margin = new Thickness(0, compact ? 26 : 82, 0, 0);
+        if (Spark.Data is null) Spark.Data = Geometry.Parse(Icons.Spark);
+        var h = DateTime.Now.Hour;
+        var hello = h switch { < 5 => "夜深了", < 11 => "早上好", < 13 => "中午好", < 18 => "下午好", < 23 => "晚上好", _ => "夜深了" };
+        GreetingText.Text = string.IsNullOrWhiteSpace(s.Nickname) ? hello : $"{hello}，{s.Nickname.Trim()}";
+        GreetingText.Foreground = _onPhoto ? Brushes.White : Palette.Text;
+        GreetingText.Effect = _onPhoto ? new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Opacity = 0.45, Color = Colors.Black } : null;
     }
 
     private void ShowRail(bool near)
@@ -203,7 +223,7 @@ public partial class MainWindow : Window
             n++;
             Rail.Children.Add(RailButton(Icons.ForGroup(g.Id), n <= 9 ? $"{g.Name}  Ctrl+{n}" : g.Name, g.Id == _page, () => GoTo(g.Id)));
         }
-        Rail.Children.Add(new System.Windows.Shapes.Rectangle { Height = 1, Fill = Palette.GlassHover, Margin = new Thickness(8, 6, 8, 12) });
+        Rail.Children.Add(new System.Windows.Shapes.Rectangle { Height = 1, Fill = Palette.GlassEdge, Margin = new Thickness(8, 6, 8, 10) });
         Rail.Children.Add(RailButton(Icons.Tasks, "任务  Ctrl+0", _page == TasksPage, GoToTasks));
         var gear = RailButton(Icons.Gear, "设置", false, () => OpenSettingsSheet());
         gear.Margin = default;
@@ -212,8 +232,8 @@ public partial class MainWindow : Window
 
     private static Button RailButton(string icon, string tip, bool active, Action click)
     {
-        var b = Ui.IconButton("GlassButton", icon, 40, 20, tip, click);
-        b.Margin = new Thickness(0, 0, 0, 6);
+        var b = Ui.IconButton("RailButton", icon, 40, 20, tip, click);
+        b.Margin = new Thickness(0, 0, 0, 4);
         ToolTipService.SetPlacement(b, System.Windows.Controls.Primitives.PlacementMode.Right);
         ToolTipService.SetInitialShowDelay(b, 150);
         if (active) { b.Background = Palette.Active; b.Foreground = Palette.Accent; } // 直接设的值优先于悬停样式

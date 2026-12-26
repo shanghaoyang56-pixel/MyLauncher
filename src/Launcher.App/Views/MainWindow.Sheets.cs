@@ -322,7 +322,7 @@ public partial class MainWindow
     // ---------- 纪念日 ----------
 
     private readonly Grid _anniversary = new() { Cursor = Cursors.Hand, ToolTip = "点击修改" };
-    private readonly ClockDial _dial = new() { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 20, 14) };
+    private readonly ClockDial _dial = new() { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 17, 20, 17) };
     private Rectangle? _anniversaryBack;
     private string? _anniversaryImage;
 
@@ -335,10 +335,10 @@ public partial class MainWindow
 
         if (_anniversaryBack is null)
         {
-            _anniversaryBack = new Rectangle { RadiusX = 18, RadiusY = 18 };
+            _anniversaryBack = new Rectangle { RadiusX = 20, RadiusY = 20 };
             _anniversary.MouseLeftButtonDown += (_, e) => e.Handled = true; // 不当成拖动窗口
             _anniversary.MouseLeftButtonUp += (_, _) => OpenAnniversarySheet();
-            _anniversary.SizeChanged += (_, e) => _dial.Width = Math.Max(0, e.NewSize.Height - 28);
+            _anniversary.SizeChanged += (_, e) => _dial.Width = Math.Max(0, e.NewSize.Height - 34);
         }
         var path = Wallpapers.Resolve(_hub.ConfigFile.DataDirectory, a?["image"]?.ToString());
         var key = path is null ? "" : path + File.GetLastWriteTimeUtc(path).Ticks;
@@ -349,29 +349,30 @@ public partial class MainWindow
             var image = path is null ? null : Wallpapers.Load(path, (int)(400 * scale), (int)(170 * scale));
             _anniversaryBack.Fill = image is not null
                 ? new ImageBrush(image) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top }
-                : Palette.Tint; // 没选图片时是一张白色卡片
+                : Palette.Paper; // 没选图片时是一张白色卡片
             _anniversaryBack.Stroke = image is not null ? null : Palette.GlassEdge;
             _anniversaryBack.StrokeThickness = 1;
         }
         var onImage = _anniversaryBack.Fill is ImageBrush;
-        Brush main = onImage ? Brushes.White : Palette.Text, dim = onImage ? Palette.Brush("#D9FFFFFF") : Palette.TextDim;
+        Brush main = onImage ? Brushes.White : Palette.Text, dim = onImage ? Palette.Brush("#D9FFFFFF") : Palette.Caption;
         _dial.Ink = onImage ? Colors.White : ((SolidColorBrush)Palette.Text).Color;
         _dial.Hand = onImage ? Colors.White : ((SolidColorBrush)Palette.Accent).Color;
 
-        var number = new TextBlock { Foreground = main, VerticalAlignment = VerticalAlignment.Center };
+        // 上面一行小字写是什么，中间一个大大的衬线数字，下面写从哪天开始
+        var number = new TextBlock { Foreground = main, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-2, 4, 0, 0) };
         if (has)
         {
-            number.Inlines.Add(new System.Windows.Documents.Run(Math.Abs(days).ToString("N0")) { FontFamily = Palette.Digits, FontSize = 40 });
-            number.Inlines.Add(new System.Windows.Documents.Run(days >= 0 ? "  天" : "  天后") { FontSize = 13, Foreground = dim });
+            number.Inlines.Add(new System.Windows.Documents.Run(Math.Abs(days).ToString("N0")) { FontFamily = Palette.Digits, FontSize = 52 });
+            number.Inlines.Add(new System.Windows.Documents.Run(days >= 0 ? "  天" : "  天后") { FontSize = 14, Foreground = dim });
         }
         else // 还没设置纪念日时先当日历用
         {
-            number.Inlines.Add(new System.Windows.Documents.Run(DateTime.Now.Day.ToString()) { FontFamily = Palette.Digits, FontSize = 44 });
+            number.Inlines.Add(new System.Windows.Documents.Run(DateTime.Now.Day.ToString()) { FontFamily = Palette.Digits, FontSize = 52 });
             number.Inlines.Add(new System.Windows.Documents.Run("  " + DateTime.Now.ToString("dddd", Zh)) { FontSize = 14, Foreground = dim });
         }
-        var top = Ui.Text(has ? title : DateTime.Now.ToString("yyyy年M月", Zh), 13.5, main, bold: true);
+        var top = Ui.Text(has ? title : DateTime.Now.ToString("yyyy年M月", Zh), 12.5, dim);
         top.VerticalAlignment = VerticalAlignment.Top;
-        var bottom = Ui.Text(has ? date.ToString("yyyy年M月d日", Zh) : "点击设置纪念日", 12.5, dim);
+        var bottom = Ui.Text(has ? (days >= 0 ? $"从 {date.ToString("yyyy年M月d日", Zh)} 开始" : $"在 {date.ToString("yyyy年M月d日", Zh)}") : "点击设置纪念日", 12, dim);
         bottom.VerticalAlignment = VerticalAlignment.Bottom;
 
         _anniversary.Children.Clear();
@@ -379,7 +380,7 @@ public partial class MainWindow
         // 有图片时左边压暗一点，任何图片上字都看得清
         if (onImage)
             _anniversary.Children.Add(new Rectangle { RadiusX = 20, RadiusY = 20, Fill = new LinearGradientBrush(Color.FromArgb(150, 0, 0, 0), Color.FromArgb(40, 0, 0, 0), 0) });
-        _anniversary.Children.Add(new Grid { Margin = new Thickness(20, 16, 150, 16), Children = { top, number, bottom } });
+        _anniversary.Children.Add(new Grid { Margin = new Thickness(22, 19, 150, 19), Children = { top, number, bottom } });
         _anniversary.Children.Add(_dial);
         _dial.Show(DateTime.Now);
     }
@@ -509,6 +510,12 @@ public partial class MainWindow
         });
         aiNote.VerticalAlignment = VerticalAlignment.Center;
 
+        // 问候里的称呼：离开输入框或按回车时保存
+        var nick = Ui.Input("RowInput", "例如 shanghao", s.Nickname ?? "");
+        void SaveNick() { var v = nick.Text.Trim(); if (v != (_hub.Config.Settings.Nickname ?? "")) SaveSettings(x => x.Nickname = v.Length == 0 ? null : v); }
+        nick.LostKeyboardFocus += (_, _) => SaveNick();
+        nick.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; SaveNick(); } };
+
         // 其他
         var autostart = Toggle("开机自动启动", Autostart.Enabled, v => { if (!Autostart.Set(v)) ShowToast("没能写入开机启动项", true); });
         var center = Ui.Button("PaperButton", "回到正中", () => { SaveSettings(x => x.WindowX = x.WindowY = null); ApplyGeometry(); });
@@ -530,6 +537,7 @@ public partial class MainWindow
             ("常规", Icons.Settings, "#8E8E93",
             [
                 Ui.Group("窗口", "按住窗口空白处可以拖动，双击空白处回到正中。", Ui.Row("窗口大小", size), Ui.Row("图标大小", iconSize), Ui.Row("窗口位置", center)),
+                Ui.Group("问候", "顶部那句“晚上好”后面跟的称呼，空着就只写问候。窗口高度小于 560 时不显示问候。", Ui.Row("称呼", nick)),
                 Ui.Group("首页", "分区栏关着时，鼠标移到窗口左边会出现。图标可以直接拖动排序。",
                     Toggle("一直显示分区栏", s.Sidebar == "always", v => { SaveSettings(x => x.Sidebar = v ? "always" : "auto"); ShowRail(false); }),
                     Toggle("纪念日", s.ShowAnniversary, v => SaveSettings(x => x.ShowAnniversary = v)), Toggle("待办", s.ShowTodo, v => SaveSettings(x => x.ShowTodo = v)),
