@@ -193,3 +193,17 @@ public sealed class UsageAndStartMenuTests : IDisposable
         public void Start(System.Diagnostics.ProcessStartInfo s) { }
     }
 }
+
+public class PinyinTableTests
+{
+    [Fact]
+    public void HasCommonAndPolyphonicReadings()
+    {
+        Assert.Equal("wei", PinyinTable.Readings('微')[0]);
+        Assert.Contains("zhang", PinyinTable.Readings('长'));
+        Assert.Contains("chang", PinyinTable.Readings('长'));
+        Assert.Contains("chong", PinyinTable.Readings('重'));
+        Assert.Empty(PinyinTable.Readings('a'));
+        Assert.Empty(PinyinTable.Readings('，'));
+    }
+}

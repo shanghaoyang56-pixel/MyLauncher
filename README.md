@@ -196,6 +196,9 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 - 用软件渲染，不加载显卡驱动
 - 背景图导入时缩到 2560 以内，显示时按窗口大小解码；图标统一缩到 128px，按显示大小解码
 - 接口是一个几百行的小服务，不用 ASP.NET；脚本输出只留最后 64 KB
+- 拼音搜索用自带的一张小表（压缩后约 50 KB，读进来约 200 KB），第一次搜索时才加载；原来用的拼音库要占 40 MB 以上
+- 开始菜单第一次呼出时才扫；窗口关掉时，搜索拆词、窗口列表和毛玻璃底图这些缓存一起丢掉
+- 剪贴板历史一条最多 2 万字，50 条加起来 2 MB 左右；默认只在内存里
 
 设置最下面可以看到当前占用。
 
@@ -264,7 +267,7 @@ src/Launcher.Core/        不依赖界面，可单独测试
   Services/PlanService      协作计划：提示词、执行、只有用户能做的决定
   Services/ChatClient       调用起草计划的模型
   Services/ApiServer, ApiTools, MiniHttpServer   HTTP 和 MCP 接口
-  Services/SearchMatcher    拼音、首字母打分（汉字转拼音用 ToolGood.Words.Pinyin，MIT）
+  Services/SearchMatcher, PinyinTable   拼音、首字母打分；拼音表由 tools/PinyinTable/gen.cs 生成，数据来自 ToolGood.Words.Pinyin（MIT）
   Services/UsageStore       打开次数
   Services/StartMenuScanner, Calculator, ClipboardHistory
 src/Launcher.App/         WPF 界面

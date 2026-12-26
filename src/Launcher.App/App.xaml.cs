@@ -211,7 +211,7 @@ public partial class App : Application
         if (_clipboard is not null) _clipboard.Enabled = s.ClipboardHistory;
         if (!s.ClipboardHistory && Hub.Clipboard.Items.Count > 0) Hub.Clipboard.Clear(); // 关掉记录就把记下的也清掉
         Hub.Clipboard.SetPersist(s.ClipboardHistory && s.KeepClipboardHistory);
-        if (s.IndexStartMenu) StartMenu.RefreshIfStale();
+        // 开始菜单不在启动时扫，第一次呼出时才扫，平时只在托盘里待着的时候不占这份内存
     }
 
     private void ShowTasks()
@@ -243,6 +243,10 @@ public partial class App : Application
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
         {
             if (_window is not null) return;
+            // 搜索时攒下的缓存也一起丢掉，下次呼出再算
+            SearchMatcher.ClearCache();
+            WindowList.Clear();
+            Views.Frost.Clear();
             GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             GC.WaitForPendingFinalizers();

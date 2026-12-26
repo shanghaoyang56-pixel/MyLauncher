@@ -6,7 +6,7 @@
     <RootNamespace>Launcher.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <!-- 汉字转拼音（MIT），用来按拼音和首字母搜索 -->
-    <PackageReference Include="ToolGood.Words.Pinyin" Version="3.1.0.4" />
+    <!-- 汉字的拼音表，约 50 KB，用来按拼音和首字母搜索。由 tools/PinyinTable/gen.cs 生成，数据来自 ToolGood.Words.Pinyin（MIT） -->
+    <EmbeddedResource Include="Resources\pinyin.bin" LogicalName="Launcher.Core.pinyin.bin" />
   </ItemGroup>
 </Project>

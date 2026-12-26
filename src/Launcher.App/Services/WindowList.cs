@@ -20,6 +20,14 @@ public static class WindowList
 
     public static void Invalidate() => _at = DateTime.MinValue;
 
+    /// <summary>窗口关掉、回收内存时把缓存的标题和程序名都丢掉。</summary>
+    public static void Clear()
+    {
+        _cache = [];
+        _at = DateTime.MinValue;
+        Names.Clear();
+    }
+
     public static IReadOnlyList<OpenWindow> Get()
     {
         if (DateTime.UtcNow - _at < TimeSpan.FromSeconds(2)) return _cache;

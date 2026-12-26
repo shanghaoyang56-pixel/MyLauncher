@@ -13,7 +13,7 @@ public sealed class ClipboardHistory
     public sealed record Clip(string Text, DateTime At);
 
     public const int MaxItems = 50;
-    public const int MaxChars = 100_000;
+    public const int MaxChars = 20_000; // 一条最多 2 万字，50 条加起来也就 2 MB 左右
 
     private readonly object _gate = new();
     private readonly List<Clip> _clips = [];
