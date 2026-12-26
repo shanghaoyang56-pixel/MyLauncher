@@ -157,6 +157,7 @@ public partial class MainWindow
             if (saved.Plan is null) StartPlan(saved); else OpenPlan(saved.Id);
         }).Margin(0, 0, 0, 14);
         together.Foreground = Palette.Accent;
+        if (t.Plan is null && !_hub.Config.Settings.AiPlans) together.Visibility = Visibility.Collapsed; // 协作计划默认收起
         var body = new StackPanel
         {
             Children =
@@ -252,12 +253,18 @@ public partial class MainWindow
             });
         }
 
+        // 新加的时候可以直接从浏览器书签里挑
+        var importBookmarks = Ui.Button("GhostButton", "从浏览器书签导入网站…", OpenBookmarkSheet).Margin(-8, -8, 0, 10);
+        importBookmarks.HorizontalAlignment = HorizontalAlignment.Left;
+        importBookmarks.Foreground = Palette.Accent;
+        if (item is not null) importBookmarks.Visibility = Visibility.Collapsed;
         var body = new StackPanel
         {
             Children =
             {
                 Ui.Field("类型", new StackPanel { Children = { kind, hint } }),
                 Ui.Field("网址、路径或命令", new DockPanel { Children = { browse.Dock(Dock.Right), target } }),
+                importBookmarks,
                 Ui.Field("名称", name),
                 runnable,
                 Ui.Field("放到分区", Ui.Chips("PaperChip", _hub.Config.Groups.Select(g => (g.Id, g.Name)), group, v => group = v)),
@@ -267,6 +274,100 @@ public partial class MainWindow
         body.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && e.OriginalSource is TextBox) { e.Handled = true; Save(); } };
         OpenSheet(item is null ? "添加" : "编辑 " + item.Name, 360, Scroll(body), Footer(item is null ? "添加" : "保存", Save, null));
         FocusLater(target);
+    }
+
+    // ---------- 导入书签 ----------
+
+    /// <summary>
+    /// 从 Edge、Chrome、Brave 的书签里勾选网站，一次导入到某个分区。
+    /// 只读书签文件，不改浏览器；已经添加过的网址灰掉。
+    /// </summary>
+    private void OpenBookmarkSheet()
+    {
+        var sources = BookmarkReader.Find();
+        if (sources.Count == 0) { ShowToast("没找到 Edge、Chrome 或 Brave 的书签", true); return; }
+        static string Key(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.AbsoluteUri.TrimEnd('/') : url;
+        var have = new HashSet<string>(_hub.Config.Items.Where(i => i.Target is not null).Select(i => Key(i.Target!)), StringComparer.OrdinalIgnoreCase);
+        var group = _page == TasksPage ? _hub.Config.Groups[0].Id : _page;
+        var all = new List<Bookmark>();
+        var picked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new StackPanel();
+        var filter = Ui.Input("PaperInput", "按名字、拼音或网址筛选");
+        var import = Ui.Button("PrimaryButton", "导入", () => { });
+        var selectShown = Ui.Button("GhostButton", "全选看到的", () => { });
+
+        List<Bookmark> Shown()
+        {
+            var f = filter.Text.Trim();
+            return all.Where(b => f.Length == 0 || SearchMatcher.Score(b.Name, f) > 0 || b.Url.Contains(f, StringComparison.OrdinalIgnoreCase) || b.Folder.Contains(f, StringComparison.OrdinalIgnoreCase))
+                .Take(300).ToList();
+        }
+        void Count() { import.Content = picked.Count > 0 ? $"导入 {picked.Count} 个" : "导入"; import.IsEnabled = picked.Count > 0; }
+        void Render()
+        {
+            list.Children.Clear();
+            var shown = Shown();
+            foreach (var b in shown)
+            {
+                var exists = have.Contains(Key(b.Url));
+                var check = new CheckBox { Style = Ui.Style("TaskCheck"), IsChecked = picked.Contains(b.Url), IsEnabled = !exists, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White };
+                void Paint() { var on = check.IsChecked == true; check.Background = on ? Palette.Accent : Brushes.Transparent; check.BorderBrush = on ? Palette.Accent : Palette.Priority[0]; }
+                Paint();
+                check.Click += (_, _) => { if (check.IsChecked == true) picked.Add(b.Url); else picked.Remove(b.Url); Paint(); Count(); };
+                var host = Uri.TryCreate(b.Url, UriKind.Absolute, out var u) ? u.Host : b.Url;
+                var sub = exists ? "已添加" : b.Folder.Length > 0 ? $"{host} · {b.Folder}" : host;
+                var text = new StackPanel { Margin = new Thickness(8, 0, 0, 0), Children = { Ui.Text(b.Name, 13, exists ? Palette.TextDim : Palette.Text), Ui.Text(sub, 11.5, Palette.Caption) } };
+                var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3), Background = Brushes.Transparent, Cursor = exists ? null : Cursors.Hand, Children = { check.Dock(Dock.Left), text } };
+                row.MouseLeftButtonDown += (_, e) => e.Handled = true; // 不当成拖动窗口
+                row.MouseLeftButtonUp += (_, e) => { if (exists || e.OriginalSource is DependencyObject d && IsInside(d, check)) return; check.IsChecked = check.IsChecked != true; if (check.IsChecked == true) picked.Add(b.Url); else picked.Remove(b.Url); Paint(); Count(); };
+                list.Children.Add(row);
+            }
+            if (shown.Count == 0) list.Children.Add(Ui.Text(all.Count == 0 ? "这个浏览器里没有书签" : "没有对得上的书签", 12.5, Palette.TextDim).Margin(0, 8));
+            selectShown.Visibility = shown.Any(b => !have.Contains(Key(b.Url))) ? Visibility.Visible : Visibility.Collapsed;
+            Count();
+        }
+        static bool IsInside(DependencyObject d, DependencyObject target)
+        {
+            for (var x = d; x is not null; x = VisualTreeHelper.GetParent(x)) if (x == target) return true;
+            return false;
+        }
+        void Load(int i) { all = BookmarkReader.Read(sources[i].Path).ToList(); picked.Clear(); Render(); }
+
+        filter.TextChanged += (_, _) => Render();
+        selectShown.Click += (_, _) => { foreach (var b in Shown().Where(b => !have.Contains(Key(b.Url)))) picked.Add(b.Url); Render(); };
+        import.Click += (_, _) =>
+        {
+            var chosen = all.Where(b => picked.Contains(b.Url)).ToList();
+            if (chosen.Count == 0) return;
+            TryConfig(() =>
+            {
+                _hub.UpdateConfig(c =>
+                {
+                    foreach (var b in chosen)
+                    {
+                        var name = b.Name.Length > 30 ? b.Name[..30] : b.Name;
+                        c.Items.Add(ItemFactory.Create(c, b.Url, name, group, null));
+                    }
+                });
+                CloseSheet();
+            }, $"已导入 {chosen.Count} 个网站");
+        };
+
+        var names = sources.Select((x, i) => (i, sources.Count(y => y.Browser == x.Browser) > 1 ? $"{x.Browser} · {x.Profile}" : x.Browser));
+        var top = new StackPanel
+        {
+            Children =
+            {
+                Ui.Field("从哪个浏览器", Ui.Chips("PaperChip", names, 0, Load)),
+                Ui.Field("放到分区", Ui.Chips("PaperChip", _hub.Config.Groups.Select(g => (g.Id, g.Name)), group, v => group = v)),
+                filter.Margin(0, 0, 0, 10),
+            },
+        };
+        var body = new DockPanel { Margin = new Thickness(20, 0, 20, 0), Children = { top.Dock(Dock.Top), new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } } };
+        var footer = new DockPanel { LastChildFill = false, Children = { import.Dock(Dock.Right), selectShown.Dock(Dock.Left) } };
+        Load(0);
+        OpenSheet("从浏览器导入", 440, body, footer, fill: true);
+        FocusLater(filter);
     }
 
     // ---------- 脚本输出 ----------
@@ -420,8 +521,8 @@ public partial class MainWindow
     // ---------- 设置 ----------
 
     /// <summary>左下角弹出，左边导航、右边内容。</summary>
-    /// <param name="open">先打开第几栏。</param>
-    private void OpenSettingsSheet(int open = 0)
+    /// <param name="open">先打开哪一栏（按名字），空就是第一栏。</param>
+    private void OpenSettingsSheet(string? open = null)
     {
         var s = _hub.Config.Settings;
         TextBlock Note(string text)
@@ -542,6 +643,8 @@ public partial class MainWindow
                     Toggle("一直显示分区栏", s.Sidebar == "always", v => { SaveSettings(x => x.Sidebar = v ? "always" : "auto"); ShowRail(false); }),
                     Toggle("纪念日", s.ShowAnniversary, v => SaveSettings(x => x.ShowAnniversary = v)), Toggle("待办", s.ShowTodo, v => SaveSettings(x => x.ShowTodo = v)),
                     Toggle("在后面补上常用的程序和网站", s.ShowFrequent, v => SaveSettings(x => x.ShowFrequent = v))),
+                Ui.Group("更多功能", "把任务拆成几步，每步交给你、网页 AI 或命令行 AI 去做，结果由你把关。步骤比较多，默认收起；已经建好的计划不受影响。",
+                    Toggle("显示“和 AI 一起做”", s.AiPlans, v => SaveSettings(x => x.AiPlans = v))),
             ]),
             ("壁纸", Icons.Image, "#32ADE6",
             [
@@ -578,6 +681,9 @@ public partial class MainWindow
                 Ui.Group(null, "窗口收起 20 秒后会释放界面占用的内存。", Ui.Row("配置文件", config), Ui.Row("数据文件夹", folder), Ui.Row("现在占用内存", memory)),
             ]),
         ];
+        // “和 AI 一起做”收起时，起草计划的设置也不显示
+        if (!s.AiPlans) pages = pages.Where(p => p.Name != "AI 起草").ToArray();
+        var openIndex = Math.Max(0, Array.FindIndex(pages, p => p.Name == open));
 
         var heading = Ui.Text("", 20, Palette.Ink);
         heading.FontFamily = Palette.Serif;
@@ -593,7 +699,7 @@ public partial class MainWindow
         {
             var index = i;
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            var item = new RadioButton { Style = Ui.Style("NavChip"), Content = row, IsChecked = i == open };
+            var item = new RadioButton { Style = Ui.Style("NavChip"), Content = row, IsChecked = i == openIndex };
             var name = new TextBlock { Text = pages[i].Name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             // 只画线条图标，跟着文字颜色走（选中时变白），不再用彩色方块
             row.Children.Add(Icons.Draw(pages[i].Icon, 17, null, 1.8));
@@ -601,7 +707,7 @@ public partial class MainWindow
             item.Checked += (_, _) => Show(index);
             nav.Children.Add(item);
         }
-        Show(open);
+        Show(openIndex);
         var version = Ui.Text($"MyLauncher {typeof(App).Assembly.GetName().Version?.ToString(2)}", 11.5, Palette.InkDim).Margin(10, 0, 0, 2);
         var side = new Border
         {

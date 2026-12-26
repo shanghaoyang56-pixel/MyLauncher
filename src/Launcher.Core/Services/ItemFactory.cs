@@ -13,14 +13,19 @@ public static class ItemFactory
         "chatglm.cn", "yuanbao.tencent.com", "perplexity.ai", "grok.com",
     ];
 
+    public static bool IsAiHost(string host)
+    {
+        host = host.ToLowerInvariant();
+        return AiHosts.Any(h => host == h || host.EndsWith("." + h));
+    }
+
     /// <summary>根据目标猜类型：网址→url（AI 网站→ai-web），文件夹→folder，exe/lnk/bat→app，其他→file。</summary>
     public static string InferType(string target)
     {
         var t = target.Trim();
         if (Uri.TryCreate(t, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
         {
-            var host = uri.Host.ToLowerInvariant();
-            return AiHosts.Any(h => host == h || host.EndsWith("." + h)) ? ItemTypes.AiWeb : ItemTypes.Url;
+            return IsAiHost(uri.Host) ? ItemTypes.AiWeb : ItemTypes.Url;
         }
 
         var expanded = LaunchService.Expand(t) ?? t;

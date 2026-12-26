@@ -245,7 +245,7 @@ public partial class MainWindow
     {
         var menu = new ContextMenu();
         if (t.Plan is not null) menu.Items.Add(Ui.MenuItem("打开协作计划", () => OpenPlan(t.Id)));
-        else if (!t.IsDone) menu.Items.Add(Ui.MenuItem("和 AI 一起做", () => StartPlan(t)));
+        else if (!t.IsDone && _hub.Config.Settings.AiPlans) menu.Items.Add(Ui.MenuItem("和 AI 一起做", () => StartPlan(t)));
         void Change(string text, Action<TaskItem> change) => menu.Items.Add(Ui.MenuItem(text, () => _hub.Tasks.Update(t.Id, change)));
         if (!t.IsDone)
         {

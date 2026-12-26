@@ -55,6 +55,9 @@ public sealed class LauncherSettings
     public bool ShowAnniversary { get; set; } = true;
     public bool ShowTodo { get; set; } = true;
 
+    /// <summary>“和 AI 一起做”（把任务拆成计划交给 AI）。默认收起，设置里可以打开；已有的计划照常能打开。</summary>
+    public bool AiPlans { get; set; }
+
     /// <summary>顶部问候里的称呼，空就只写“晚上好”。</summary>
     public string? Nickname { get; set; }
 

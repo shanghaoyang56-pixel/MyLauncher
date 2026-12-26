@@ -259,6 +259,7 @@ public partial class MainWindow
 
     private void Open(Item item, bool admin = false)
     {
+        if (item.Type == ItemTypes.AiPrompt) { AskWithClipboard(item); _hub.Usage.Record(item.Id); return; }
         if (item.Type == ItemTypes.Script)
         {
             OpenRunSheet(_hub.Scripts.Start(item));
@@ -330,7 +331,7 @@ public partial class MainWindow
         SearchIcon.Content = Icons.Draw(Icons.Search, 18, Palette.Caption, 1.9);
         EngineButton.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Text(engine.Name, 12.5), Icons.Draw(Icons.Chevron, 12, Palette.Caption, 2.2).Margin(4) } };
         EngineButton.ToolTip = $"网页搜索现在用{engine.Name}，点击切换";
-        SearchBox.Tag = "搜索程序、文件和网页，+ 开头记任务";
+        SearchBox.Tag = "搜索程序、文件和网页，+ 记任务，? 问 AI";
     }
 
     private void RefreshResults()
@@ -354,6 +355,13 @@ public partial class MainWindow
                 ShowToast($"已记下 {t.Title}", action: ("撤销", () => _hub.Tasks.Delete(t.Id)));
             });
             Select(0);
+            return;
+        }
+
+        if (q[0] is '?' or '？')
+        {
+            SetFooter("选中文字按 " + (_hub.Config.Settings.Hotkeys.QuickAsk is { Length: > 0 } k ? k : "Alt+W") + " 会自动填进来", "回车 发送", "Ctrl+回车 只复制问题");
+            ShowAsk(AskQuestion());
             return;
         }
 
@@ -397,12 +405,85 @@ public partial class MainWindow
         Select(0);
     }
 
+    // ---------- 问 AI ----------
+
+    private string? _askText;    // Alt+W 拿到的完整文字；搜索框里只放得下一行预览
+    private string? _askPreview;
+
+    /// <summary>进入提问：搜索框里是“? 选中的文字”，下面列出预设提示词和各个 AI 网站。</summary>
+    public void StartAsk(string? selected)
+    {
+        var text = selected?.Trim() ?? "";
+        _askText = text.Length > 0 ? text : null;
+        _askPreview = text.Length > 0 ? ClipboardHistory.Preview(text, 120) : null;
+        SearchBox.Text = "? " + (_askPreview ?? "");
+        SearchBox.Focus();
+        SearchBox.CaretIndex = SearchBox.Text.Length;
+    }
+
+    /// <summary>搜索框没改过就用完整的选中文字，改过就用框里写的。</summary>
+    private string AskQuestion()
+    {
+        var typed = SearchBox.Text.TrimStart()[1..].Trim();
+        if (_askText is not null && typed == _askPreview) return _askText;
+        _askText = _askPreview = null;
+        return typed;
+    }
+
+    private void ShowAsk(string question)
+    {
+        var sites = AskLinks.Sites(_hub.Config, _hub.Usage.Boost);
+        if (sites.Count == 0)
+        {
+            AddResult(Badge(Icons.Plus), "还没有 AI 网站，先添加一个（比如 https://claude.ai）", "", _ => OpenItemSheet(null));
+            Select(0);
+            return;
+        }
+        // 预设提示词（比如“翻译选中文字”）在前，然后是直接问每个网站
+        if (question.Length > 0)
+            foreach (var prompt in _hub.Config.Items.Where(i => i.Type == ItemTypes.AiPrompt))
+                if (AskLinks.SiteFor(prompt, sites) is { } site)
+                    AddResult(Badge(Icons.ForGroup("ai")), prompt.Name, site.Name, ctrl => Ask(site, AskLinks.Fill(prompt.Prompt, question), ctrl));
+        foreach (var site in sites.Take(8))
+        {
+            var target = AskLinks.For(site, question);
+            var meta = question.Length == 0 ? "打开" : target.NeedsPaste ? "复制后打开" : "直接提问";
+            AddResult(IconFor(site, 30), question.Length == 0 ? $"打开 {site.Name}" : $"问 {site.Name}", meta, ctrl => Ask(site, question, ctrl));
+        }
+        Select(0);
+    }
+
+    /// <summary>能带问题的网站直接打开就是问题；其他的先复制，打开后弹一条通知提醒粘贴。</summary>
+    private void Ask(Item site, string question, bool copyOnly)
+    {
+        if (copyOnly) { if (question.Length > 0 && CopyText(question)) ShowToast("问题已复制"); return; }
+        var target = AskLinks.For(site, question);
+        if (target.NeedsPaste && question.Length > 0 && !CopyText(question)) return;
+        var r = _hub.Launch(new Item { Id = site.Id, Name = site.Name, Type = ItemTypes.Url, Target = target.Url });
+        if (!r.Ok) { ShowToast(r.Message ?? "打不开浏览器", true); return; }
+        _askText = _askPreview = null;
+        SearchBox.Clear();
+        _app.HidePanel();
+        if (target.NeedsPaste && question.Length > 0) _hub.Notify("问题已复制", $"在 {site.Name} 里按 Ctrl+V 发送");
+    }
+
+    /// <summary>点预设提示词的图标：用剪贴板里的文字。</summary>
+    private void AskWithClipboard(Item prompt)
+    {
+        string text = "";
+        try { if (Clipboard.ContainsText()) text = Clipboard.GetText().Trim(); } catch (System.Runtime.InteropServices.ExternalException) { }
+        var site = AskLinks.SiteFor(prompt, AskLinks.Sites(_hub.Config, _hub.Usage.Boost));
+        if (site is null) { ShowToast("还没有 AI 网站，先添加一个", true); return; }
+        if (text.Length == 0) { ShowToast("先复制要处理的文字，或者选中文字按 Alt+W", true); return; }
+        Ask(site, AskLinks.Fill(prompt.Prompt, text), false);
+    }
+
     /// <summary>搜索框打 v 加空格：剪贴板历史。回车粘贴到呼出前的窗口，Ctrl+回车只复制。</summary>
     private void ShowClips(string filter)
     {
         if (!_hub.Config.Settings.ClipboardHistory)
         {
-            AddResult(Badge(Icons.Settings), "剪贴板历史没有打开，点这里去设置里打开", "", _ => OpenSettingsSheet(2));
+            AddResult(Badge(Icons.Settings), "剪贴板历史没有打开，点这里去设置里打开", "", _ => OpenSettingsSheet("搜索"));
             Select(0);
             return;
         }

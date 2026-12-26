@@ -28,6 +28,7 @@ public partial class App : Application
     private DispatcherTimer _release = null!;
     private DispatcherTimer _reminders = null!;
     private string? _hotkey;
+    private string? _askHotkey;
     private MainWindow? _window;
     private string? _lastPage;
     private DateTime _hiddenAt;
@@ -137,6 +138,45 @@ public partial class App : Application
         }
         _window.ShowPanel();
     }
+
+    /// <summary>
+    /// Alt+W：把当前窗口里选中的文字复制出来，呼出工作台进入提问。
+    /// 做法是等热键松开后替用户按一下 Ctrl+C，看剪贴板有没有变；复制完把原来剪贴板里的文字放回去。
+    /// 没选中文字时就是一个空的提问框。
+    /// </summary>
+    private async void QuickAsk()
+    {
+        if (_window is { IsVisible: true, IsActive: true }) { _window.StartAsk(null); return; }
+        RememberPrevious();
+        string? selected = null;
+        try
+        {
+            for (var i = 0; i < 30 && (Down(NativeMethods.VK_MENU) || Down(NativeMethods.VK_SHIFT) || Down(NativeMethods.VK_LWIN)); i++) await Task.Delay(20);
+            string? before = null;
+            try { if (Clipboard.ContainsText()) before = Clipboard.GetText(); } catch (System.Runtime.InteropServices.ExternalException) { }
+            var seq = NativeMethods.GetClipboardSequenceNumber();
+            NativeMethods.keybd_event(NativeMethods.VK_CONTROL, 0, 0, UIntPtr.Zero);
+            NativeMethods.keybd_event(NativeMethods.VK_C, 0, 0, UIntPtr.Zero);
+            NativeMethods.keybd_event(NativeMethods.VK_C, 0, NativeMethods.KEYEVENTF_KEYUP, UIntPtr.Zero);
+            NativeMethods.keybd_event(NativeMethods.VK_CONTROL, 0, NativeMethods.KEYEVENTF_KEYUP, UIntPtr.Zero);
+            for (var i = 0; i < 20 && NativeMethods.GetClipboardSequenceNumber() == seq; i++) await Task.Delay(20);
+            if (NativeMethods.GetClipboardSequenceNumber() != seq)
+            {
+                await Task.Delay(30);
+                try
+                {
+                    if (Clipboard.ContainsText()) selected = Clipboard.GetText();
+                    if (before is not null && before != selected) Clipboard.SetDataObject(before, copy: true);
+                }
+                catch (System.Runtime.InteropServices.ExternalException) { }
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        ShowPanel();
+        _window?.StartAsk(selected);
+    }
+
+    private static bool Down(int vk) => (NativeMethods.GetAsyncKeyState(vk) & 0x8000) != 0;
 
     private void RememberPrevious()
     {
@@ -282,13 +322,17 @@ public partial class App : Application
 
     private void RegisterHotkey(string hotkey, bool notify)
     {
-        if (string.Equals(hotkey, _hotkey, StringComparison.OrdinalIgnoreCase)) return;
+        var ask = Hub.Config.Settings.Hotkeys.QuickAsk?.Trim() ?? "";
+        if (string.Equals(hotkey, _hotkey, StringComparison.OrdinalIgnoreCase) && string.Equals(ask, _askHotkey, StringComparison.OrdinalIgnoreCase)) return;
         _hotkeys.UnregisterAll();
         _hotkey = null;
+        _askHotkey = ask;
+        // 快速提问的热键：没填就不注册；注册不上只在托盘提示里说一声，不弹通知
+        if (ask.Length > 0 && !string.Equals(ask, hotkey, StringComparison.OrdinalIgnoreCase) && !_hotkeys.Register(ask, QuickAsk, out _)) _askHotkey = null;
         if (_hotkeys.Register(hotkey, TogglePanel, out var error))
         {
             _hotkey = hotkey;
-            _tray.SetTooltip($"MyLauncher（{hotkey} 打开）");
+            _tray.SetTooltip(_askHotkey is { Length: > 0 } a ? $"MyLauncher（{hotkey} 打开，{a} 问 AI）" : $"MyLauncher（{hotkey} 打开）");
         }
         else
         {

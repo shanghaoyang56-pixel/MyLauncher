@@ -148,6 +148,10 @@ internal static partial class NativeMethods
     public const int WM_CLIPBOARDUPDATE = 0x031D;
     public const byte VK_CONTROL = 0x11;
     public const byte VK_V = 0x56;
+    public const byte VK_C = 0x43;
+    public const int VK_MENU = 0x12;
+    public const int VK_SHIFT = 0x10;
+    public const int VK_LWIN = 0x5B;
     public const uint KEYEVENTF_KEYUP = 0x0002;
 
     [LibraryImport("user32.dll", SetLastError = true)]
@@ -174,6 +178,12 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool IsWindow(IntPtr hwnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial short GetAsyncKeyState(int vk);
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetClipboardSequenceNumber();
 
     [LibraryImport("user32.dll")]
     public static partial void keybd_event(byte vk, byte scan, uint flags, UIntPtr extraInfo);

@@ -43,7 +43,18 @@
 - 状态、优先级、子步骤、备注、按项目筛选；重复任务完成后自动排下一次
 - 删除的任务保留 30 天
 
-**和 AI 一起做**：见下面单独一节
+**问 AI**（Alt+W）
+- 在任意窗口选中一段文字按 Alt+W，工作台弹出来，问题已经填好，回车就交给 AI
+- Claude、ChatGPT、Perplexity 直接打开就是这个问题；DeepSeek、Kimi 这类网站会先把问题复制好，打开后按 Ctrl+V 发送
+- 预设提示词（比如自带的“翻译选中文字”）排在最前面；点它的图标会拿剪贴板里的文字去问
+- 不选文字也行：按 Alt+W 或在搜索框打 `?` 开头，直接写问题
+- 拿选中文字的办法是替你按一下 Ctrl+C，复制完会把剪贴板里原来的文字放回去
+
+**导入书签**
+- 点“添加”，再点“从浏览器书签导入网站…”，从 Edge、Chrome 或 Brave 的书签里勾选，一次导入到某个分区；可以按名字、拼音或网址筛选
+- 只读书签文件，不改浏览器；已经添加过的网址会标出来
+
+**和 AI 一起做**：默认收起，在设置 → 常规 → 更多功能里打开，见下面单独一节
 
 **脚本和命令**
 - 把 ps1、bat、cmd、py、js 或一行命令做成图标，点一下在后台运行，看输出、停止、再运行
@@ -57,6 +68,8 @@
 - 背景也可以换成内置的远山（跟随时间变色，也可以固定一个时段）或任意图片，暗度可调；换成图片后，图标名字自动改成白字加阴影
 
 ## 和 AI 一起做：你定方向，AI 执行
+
+> 这一块默认收起（设置 → 常规 → 更多功能 → 显示“和 AI 一起做”）。已经建好的计划不受影响。
 
 ![协作计划](docs/plan.png)
 
@@ -195,7 +208,8 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
     "clipboardHistory": true, "keepClipboardHistory": false,
     "wallpaperDim": 0.25,     // 0 到 0.8
     "searchEngine": "bing",   // bing / baidu / google
-    "hotkeys": { "togglePanel": "Alt+Q" },
+    "hotkeys": { "togglePanel": "Alt+Q", "quickAsk": "Alt+W" },   // quickAsk 留空就不注册
+    "aiPlans": false,         // 显示“和 AI 一起做”
     "api": { "enabled": true, "port": 51888 }
   },
   "groups": [ { "id": "home", "name": "首页常用", "pinnedItems": ["vscode"] } ],
@@ -207,7 +221,11 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 }
 ```
 
-`type` 可以是 app、folder、file、url、ai-web、script。`ai-prompt` 还不支持运行。
+`type` 可以是 app、folder、file、url、ai-web、script、ai-prompt。ai-prompt 是预设提示词，`prompt` 里写 `{text}` 代表选中的文字，`provider` 写交给哪个 AI 网站（比如 deepseek）：
+
+```jsonc
+{ "id": "translate", "group": "ai", "name": "翻译选中文字", "type": "ai-prompt", "provider": "deepseek", "prompt": "把下面的内容翻译成中文：\n{text}" }
+```
 
 | 数据 | 位置（`%APPDATA%\MyLauncher\` 下） |
 | --- | --- |
