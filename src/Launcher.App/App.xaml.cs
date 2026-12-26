@@ -247,6 +247,7 @@ public partial class App : Application
             SearchMatcher.ClearCache();
             WindowList.Clear();
             Views.Frost.Clear();
+            IconFiles.ReleaseIdle();
             GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             GC.WaitForPendingFinalizers();

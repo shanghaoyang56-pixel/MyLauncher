@@ -6,7 +6,7 @@ namespace Launcher.App.Services;
 /// <summary>
 /// 开始菜单里的程序，在后台扫一遍记在内存里，搜索时一起找。
 /// 每次呼出面板时看一眼，超过 10 分钟就重新扫，新装的软件过一会儿就能搜到。
-/// 快捷方式指向的程序在后台解析一次，用来和配置里已有的条目去重。
+/// 快捷方式指向的程序在后台直接读文件解析一次（不经过系统脚本组件），用来和配置里已有的条目去重。
 /// </summary>
 public sealed class StartMenuIndex
 {
@@ -30,7 +30,7 @@ public sealed class StartMenuIndex
                 foreach (var e in found)
                 {
                     string? target = null;
-                    if (e.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && ShortcutReader.TryRead(e.Path, out var t, out _, out _) && !string.IsNullOrEmpty(t))
+                    if (e.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && LnkReader.Read(e.Path)?.Target is { Length: > 0 } t)
                         target = t;
                     list.Add((LauncherHub.StartMenuItem(e), target));
                 }

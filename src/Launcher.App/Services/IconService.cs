@@ -43,6 +43,15 @@ public sealed class IconService : IDisposable
         Directory.CreateDirectory(_iconDir);
     }
 
+    /// <summary>没有在下载的图标时，把下载用的 HttpClient 放掉（连接池和缓冲区），下次要下载再建。</summary>
+    public void ReleaseIdle()
+    {
+        if (!_inFlight.IsEmpty || _downloads.CurrentCount < 4) return;
+        var c = _client;
+        _client = null;
+        c?.Dispose();
+    }
+
     private static HttpClient CreateClient()
     {
         var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 5 }) { Timeout = TimeSpan.FromSeconds(8) };
@@ -295,8 +304,9 @@ public sealed class IconService : IDisposable
         var iconIndex = 0;
 
         // 快捷方式：优先用它自己指定的图标，其次用它指向的程序
-        if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && ShortcutReader.TryRead(path, out var lnkTarget, out var lnkIcon, out var lnkIndex))
+        if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && LnkReader.Read(path) is { } lnk)
         {
+            var (lnkTarget, lnkIcon, lnkIndex) = (lnk.Target, lnk.IconPath, lnk.IconIndex);
             if (!string.IsNullOrEmpty(lnkIcon) && File.Exists(Environment.ExpandEnvironmentVariables(lnkIcon)))
             {
                 iconPath = Environment.ExpandEnvironmentVariables(lnkIcon);
@@ -393,45 +403,3 @@ public sealed class IconService : IDisposable
     }
 }
 
-/// <summary>读 .lnk 快捷方式的目标和图标（通过 WScript.Shell COM 对象，系统自带）。</summary>
-internal static class ShortcutReader
-{
-    public static bool TryRead(string lnkPath, out string? target, out string? iconPath, out int iconIndex)
-    {
-        target = null;
-        iconPath = null;
-        iconIndex = 0;
-        object? shell = null;
-        object? shortcut = null;
-        try
-        {
-            var type = Type.GetTypeFromProgID("WScript.Shell");
-            if (type is null) return false;
-            shell = Activator.CreateInstance(type);
-            if (shell is null) return false;
-            shortcut = type.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, [lnkPath]);
-            if (shortcut is null) return false;
-            var st = shortcut.GetType();
-            target = st.InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, shortcut, null) as string;
-            var location = st.InvokeMember("IconLocation", System.Reflection.BindingFlags.GetProperty, null, shortcut, null) as string;
-            if (!string.IsNullOrEmpty(location))
-            {
-                var comma = location.LastIndexOf(',');
-                iconPath = comma > 0 ? location[..comma] : location;
-                if (comma > 0) int.TryParse(location[(comma + 1)..], out iconIndex);
-            }
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-        finally
-        {
-            if (shortcut is not null && System.Runtime.InteropServices.Marshal.IsComObject(shortcut))
-                System.Runtime.InteropServices.Marshal.ReleaseComObject(shortcut);
-            if (shell is not null && System.Runtime.InteropServices.Marshal.IsComObject(shell))
-                System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
-        }
-    }
-}

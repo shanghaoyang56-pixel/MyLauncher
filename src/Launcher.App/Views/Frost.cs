@@ -29,6 +29,8 @@ public sealed class Frost : Border
     /// <summary>窗口关掉时丢掉模糊底图（约 250 KB），下次打开窗口会重新生成。</summary>
     public static void Clear() => _backdrop = null;
 
+    public static bool HasBackdrop => _backdrop is not null;
+
     /// <summary>用当前壁纸重新生成模糊底图。</summary>
     public static void Update(Action<DrawingContext, Rect> draw, Size window, double dim)
     {

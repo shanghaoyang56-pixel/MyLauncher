@@ -282,6 +282,8 @@ public partial class MainWindow : Window
         if (!ok && !string.IsNullOrWhiteSpace(s.Wallpaper)) ShowToast("背景图片打不开，先用内置背景", true);
     }
 
+    private (ImageSource?, string, double, Size)? _frostKey;
+
     private void UpdateFrost()
     {
         var s = _hub.Config.Settings;
@@ -289,6 +291,10 @@ public partial class MainWindow : Window
         var dim = _onPhoto ? s.WallpaperDim : 0; // 纸色背景不压暗
         Dim.Opacity = dim;
         var size = new Size(s.WindowWidth, s.WindowHeight);
+        // 背景、暗度、窗口大小都没变就不重新模糊一遍（每次要画一张图，改个设置也会走到这里）
+        var key = (Wallpaper.Source, Scene.Phase, dim, size);
+        if (Frost.HasBackdrop && key.Equals(_frostKey)) { ApplyGlass(); return; }
+        _frostKey = key;
         if (Wallpaper.Source is System.Windows.Media.Imaging.BitmapSource image)
         {
             var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
