@@ -68,8 +68,8 @@ public partial class MainWindow
             Width = IconSize, Height = IconSize,
             Children =
             {
-                new System.Windows.Shapes.Rectangle { RadiusX = IconSize * 0.27, RadiusY = IconSize * 0.27, Stroke = Palette.Dash, StrokeThickness = 1.5, StrokeDashArray = [3, 2.5], Fill = Brushes.Transparent },
-                Icons.Draw(Icons.Plus, 20, Palette.Caption, 1.8),
+                new System.Windows.Shapes.Rectangle { RadiusX = IconSize * 0.27, RadiusY = IconSize * 0.27, Stroke = _onPhoto ? DashOnPhoto : Palette.Dash, StrokeThickness = 1.5, StrokeDashArray = [3, 2.5], Fill = _onPhoto ? FillOnPhoto : Brushes.Transparent },
+                Icons.Draw(Icons.Plus, 20, _onPhoto ? Brushes.White : Palette.Caption, 1.8),
             },
         };
         Tiles.Children.Add(TileButton(add, "添加", "添加网址、程序、文件夹或脚本", () => OpenItemSheet(null)));
@@ -149,6 +149,7 @@ public partial class MainWindow
     }
 
     private static readonly Brush ShadeBrush = Palette.Brush("#A6000000");
+    private static readonly Brush DashOnPhoto = Palette.Brush("#B3FFFFFF"), FillOnPhoto = Palette.Brush("#26FFFFFF"); // 照片上的“添加”：白色虚线加一层很淡的白
 
     private FrameworkElement IconFor(Item item, double size)
     {

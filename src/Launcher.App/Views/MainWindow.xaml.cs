@@ -228,6 +228,7 @@ public partial class MainWindow : Window
         var gear = RailButton(Icons.Gear, "设置", false, () => OpenSettingsSheet());
         gear.Margin = default;
         RailBottom.Children.Add(gear);
+        ApplyGlass();
     }
 
     private static Button RailButton(string icon, string tip, bool active, Action click)
@@ -275,6 +276,28 @@ public partial class MainWindow : Window
             Frost.Update((dc, r) => dc.DrawRectangle(brush, null, r), size, dim);
         }
         else Frost.Update((dc, r) => Scenery.Draw(dc, r, Scene.Phase), size, dim);
+        ApplyGlass();
+    }
+
+    // 照片背景上：卡片和搜索框是毛玻璃（白色盖八成左右，透出一点模糊的照片），边是半透明的白；纸色背景上是实心白卡片
+    private static readonly Brush GlassCard = Palette.Brush("#D6FFFFFF"), GlassSearch = Palette.Brush("#EBFFFFFF"), GlassLine = Palette.Brush("#66FFFFFF");
+    private static readonly Brush HintOnPhoto = Palette.Brush("#8CFFFFFF"), HintOnPaper = Palette.Brush("#2E584A36");
+
+    private void ApplyGlass()
+    {
+        var photo = _onPhoto;
+        void Set(Frost f, Brush paperTint, Brush paperEdge)
+        {
+            f.Tint = photo ? f == SearchBar ? GlassSearch : GlassCard : paperTint;
+            f.BorderBrush = photo ? GlassLine : paperEdge;
+            f.InvalidateVisual();
+        }
+        Set(SearchBar, Palette.SearchTint, Palette.SearchEdge);
+        Set(_todayCard, Palette.Paper, Palette.GlassEdge);
+        Set(_anniversaryGlass, Palette.Paper, Palette.GlassEdge);
+        RailHint.Fill = photo ? HintOnPhoto : HintOnPaper;
+        foreach (var b in RailBottom.Children.OfType<Button>())
+            if (photo) b.Foreground = Brushes.White; else b.ClearValue(ForegroundProperty); // 左下角的齿轮在深色照片上也看得见
     }
 
     /// <summary>弹窗和分区栏出现时的淡入，时间很短，只是不突兀。</summary>

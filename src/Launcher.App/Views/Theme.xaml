@@ -280,7 +280,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
-                    <Border CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                    <Border CornerRadius="10" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                         <Grid>
                             <TextBlock x:Name="P" Padding="{TemplateBinding Padding}" Text="{TemplateBinding Tag}" Foreground="{TemplateBinding Foreground}" Opacity="0.6" Visibility="Collapsed"
                                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Margin="2,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
@@ -301,14 +301,18 @@
         <Setter Property="Padding" Value="9,0" />
         <Setter Property="Height" Value="32" />
     </Style>
+    <!-- 弹窗里的输入框：白底细边，像 Claude 的表单；悬停边深一点，输入时是陶土色 -->
     <Style x:Key="PaperInput" TargetType="TextBox" BasedOn="{StaticResource InputBase}">
-        <Setter Property="Background" Value="{x:Static v:Palette.Fill}" />
+        <Setter Property="Background" Value="White" />
         <Setter Property="Foreground" Value="{x:Static v:Palette.Ink}" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="1.5" />
-        <Setter Property="Padding" Value="9,0" />
-        <Setter Property="Height" Value="34" />
-        <Style.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="{x:Static v:Palette.Accent}" /></Trigger></Style.Triggers>
+        <Setter Property="BorderBrush" Value="#DDD8CB" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="11,0" />
+        <Setter Property="Height" Value="38" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="#C9C3B4" /></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="{x:Static v:Palette.Accent}" /></Trigger>
+        </Style.Triggers>
     </Style>
     <!-- 设置分组里的输入：没有底，文字靠右 -->
     <Style x:Key="RowInput" TargetType="TextBox" BasedOn="{StaticResource InputBase}">

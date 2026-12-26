@@ -425,6 +425,7 @@ public partial class MainWindow
     private readonly Grid _anniversary = new() { Cursor = Cursors.Hand, ToolTip = "点击修改" };
     private readonly ClockDial _dial = new() { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 17, 20, 17) };
     private Rectangle? _anniversaryBack;
+    private readonly Frost _anniversaryGlass = new() { CornerRadius = new CornerRadius(20), BorderThickness = new Thickness(1), IsHitTestVisible = false };
     private string? _anniversaryImage;
 
     private void RefreshAnniversary()
@@ -477,7 +478,8 @@ public partial class MainWindow
         bottom.VerticalAlignment = VerticalAlignment.Bottom;
 
         _anniversary.Children.Clear();
-        _anniversary.Children.Add(_anniversaryBack);
+        _anniversary.Children.Add(onImage ? _anniversaryBack : _anniversaryGlass); // 没选卡片图时用和待办一样的卡片底（照片背景上是毛玻璃）
+        ApplyGlass();
         // 有图片时左边压暗一点，任何图片上字都看得清
         if (onImage)
             _anniversary.Children.Add(new Rectangle { RadiusX = 20, RadiusY = 20, Fill = new LinearGradientBrush(Color.FromArgb(150, 0, 0, 0), Color.FromArgb(40, 0, 0, 0), 0) });
