@@ -25,7 +25,8 @@ public static class Palette
     public static readonly Brush Caption = Brush("#8A867D");          // 卡片里的小字
     public static readonly Brush Selected = Brush("#F3F0E8");         // 搜索结果选中的一行
     public static readonly Brush Spark = Brush("#D97757");
-    public static readonly Brush Dash = Brush("#D3CEC1");             // “添加”的虚线框
+    public static readonly Brush Dash = Brush("#D3CEC1");
+    public static readonly Brush WorkspaceBack = Brush("#F3F0E8");    // 工作区图标的底             // “添加”的虚线框
     public static readonly Brush PopupTint = Brush("#FFFFFF");
     public static readonly Brush Group = Brush("#F5F4EE");            // 设置窗口的底，白色分组浮在上面
     public static readonly Brush Fill = Brush("#F0EEE6");             // 输入框、灰色按钮

@@ -64,6 +64,7 @@ public partial class MainWindow : Window
         NativeMethods.SetForegroundWindow(new WindowInteropHelper(this).Handle);
         Tick();
         _clock.Start();
+        WindowList.Invalidate();
         RefreshGreeting();
         RefreshAnniversary();  // 过了零点，月历、天数要换
         if (_hub.Config.Settings.ShowCountdown) RefreshCountdown();

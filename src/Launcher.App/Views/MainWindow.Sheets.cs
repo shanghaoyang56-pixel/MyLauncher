@@ -183,6 +183,7 @@ public partial class MainWindow
 
     private void OpenItemSheet(Item? item)
     {
+        if (item?.Type == ItemTypes.Workspace) { OpenWorkspaceSheet(item); return; }
         var isScript = item?.Type == ItemTypes.Script;
         var group = item?.Group ?? (_page == TasksPage ? _hub.Config.Groups[0].Id : _page);
         var target = Ui.Input("PaperInput", "https://… 或 D:\\Apps\\xxx.exe", item?.Target ?? "");
@@ -258,6 +259,10 @@ public partial class MainWindow
         importBookmarks.HorizontalAlignment = HorizontalAlignment.Left;
         importBookmarks.Foreground = Palette.Accent;
         if (item is not null) importBookmarks.Visibility = Visibility.Collapsed;
+        var newWorkspace = Ui.Button("GhostButton", "新建工作区：一次打开一组…", () => OpenWorkspaceSheet(null)).Margin(-8, -10, 0, 10);
+        newWorkspace.HorizontalAlignment = HorizontalAlignment.Left;
+        newWorkspace.Foreground = Palette.Accent;
+        if (item is not null) newWorkspace.Visibility = Visibility.Collapsed;
         var body = new StackPanel
         {
             Children =
@@ -265,6 +270,7 @@ public partial class MainWindow
                 Ui.Field("类型", new StackPanel { Children = { kind, hint } }),
                 Ui.Field("网址、路径或命令", new DockPanel { Children = { browse.Dock(Dock.Right), target } }),
                 importBookmarks,
+                newWorkspace,
                 Ui.Field("名称", name),
                 runnable,
                 Ui.Field("放到分区", Ui.Chips("PaperChip", _hub.Config.Groups.Select(g => (g.Id, g.Name)), group, v => group = v)),
@@ -274,6 +280,92 @@ public partial class MainWindow
         body.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && e.OriginalSource is TextBox) { e.Handled = true; Save(); } };
         OpenSheet(item is null ? "添加" : "编辑 " + item.Name, 360, Scroll(body), Footer(item is null ? "添加" : "保存", Save, null));
         FocusLater(target);
+    }
+
+    // ---------- 工作区 ----------
+
+    /// <summary>
+    /// 工作区：从已有的条目里按顺序勾几个，点一下就全部打开。比如“写论文”= Zotero + Obsidian + 论文文件夹。
+    /// 勾选的先后就是打开的先后。
+    /// </summary>
+    private void OpenWorkspaceSheet(Item? ws)
+    {
+        var group = ws?.Group ?? (_page == TasksPage ? _hub.Config.Groups[0].Id : _page);
+        var name = Ui.Input("PaperInput", "例如 写论文、投简历", ws?.Name ?? "");
+        var picked = new List<string>(ws is null ? [] : _hub.MembersOf(ws).Select(i => i.Id));
+        var candidates = _hub.Config.Items.Where(i => i.Type is not (ItemTypes.Workspace or ItemTypes.AiPrompt)).ToList();
+        var filter = Ui.Input("PaperInput", "按名字或拼音筛选");
+        var list = new StackPanel();
+        var summary = Ui.Text("", 12, Palette.Caption);
+        summary.TextWrapping = TextWrapping.Wrap;
+
+        void Summary()
+        {
+            var names = picked.Select(id => candidates.FirstOrDefault(c => c.Id == id)?.Name).OfType<string>().ToList();
+            summary.Text = names.Count == 0 ? "还没选。按打开的先后勾选。" : $"按这个顺序打开 {names.Count} 个：" + string.Join(" → ", names);
+        }
+        void Render()
+        {
+            list.Children.Clear();
+            var f = filter.Text.Trim();
+            foreach (var item in candidates.Where(i => f.Length == 0 || LauncherHub.ScoreItem(i, f) > 0))
+            {
+                var on = picked.Contains(item.Id);
+                var check = new CheckBox { Style = Ui.Style("TaskCheck"), IsChecked = on, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White, IsHitTestVisible = false };
+                check.Background = on ? Palette.Accent : Brushes.Transparent;
+                check.BorderBrush = on ? Palette.Accent : Palette.Priority[0];
+                var order = on ? Ui.Text((picked.IndexOf(item.Id) + 1).ToString(), 12, Palette.Accent).Dock(Dock.Right) : null;
+                var row = new DockPanel { Height = 40, Background = Brushes.Transparent, Cursor = Cursors.Hand };
+                row.Children.Add(check.Dock(Dock.Left));
+                if (order is not null) row.Children.Add(order);
+                row.Children.Add(IconFor(item, 26).Margin(8, 0, 10).Dock(Dock.Left));
+                row.Children.Add(Ui.Text(item.Name, 13));
+                row.MouseLeftButtonDown += (_, e) => e.Handled = true; // 不当成拖动窗口
+                row.MouseLeftButtonUp += (_, _) => { if (!picked.Remove(item.Id)) picked.Add(item.Id); Render(); };
+                list.Children.Add(row);
+            }
+            if (list.Children.Count == 0) list.Children.Add(Ui.Text(candidates.Count == 0 ? "先添加几个程序或网站，再来建工作区" : "没有对得上的", 12.5, Palette.TextDim).Margin(0, 8));
+            Summary();
+        }
+        filter.TextChanged += (_, _) => Render();
+
+        void Save()
+        {
+            var n = name.Text.Trim();
+            if (n.Length == 0) { ShowToast("给工作区起个名字", true); name.Focus(); return; }
+            if (picked.Count == 0) { ShowToast("至少勾一个要打开的", true); return; }
+            TryConfig(() =>
+            {
+                _hub.UpdateConfig(c =>
+                {
+                    var target = ws is null ? null : c.Items.FirstOrDefault(i => i.Id == ws.Id);
+                    if (target is null)
+                    {
+                        target = ItemFactory.Create(c, "workspace", n, group, ItemTypes.Workspace);
+                        target.Target = null;
+                        c.Items.Add(target);
+                    }
+                    target.Name = n;
+                    target.Group = group;
+                    target.Members = [.. picked];
+                });
+                CloseSheet();
+            }, ws is null ? $"已建好工作区 {n}" : null);
+        }
+
+        var top = new StackPanel
+        {
+            Children =
+            {
+                Ui.Field("名称", name),
+                Ui.Field("放到分区", Ui.Chips("PaperChip", _hub.Config.Groups.Select(g => (g.Id, g.Name)), group, v => group = v)),
+                Ui.Field("要打开的", new StackPanel { Children = { summary.Margin(0, 0, 0, 8), filter } }),
+            },
+        };
+        var body = new DockPanel { Margin = new Thickness(20, 0, 20, 0), Children = { top.Dock(Dock.Top), new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } } };
+        Render();
+        OpenSheet(ws is null ? "新建工作区" : "编辑 " + ws.Name, 420, body, Footer(ws is null ? "建好" : "保存", Save, null), fill: true);
+        FocusLater(name);
     }
 
     // ---------- 导入书签 ----------

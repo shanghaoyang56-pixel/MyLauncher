@@ -126,7 +126,7 @@ public sealed class Item
     public string Group { get; set; } = "";
     public string Name { get; set; } = "";
 
-    /// <summary>app / folder / file / url / script / ai-web / ai-prompt，见 <see cref="ItemTypes"/>。</summary>
+    /// <summary>app / folder / file / url / script / ai-web / ai-prompt / workspace，见 <see cref="ItemTypes"/>。</summary>
     public string Type { get; set; } = "";
 
     public string? Target { get; set; }
@@ -141,7 +141,10 @@ public sealed class Item
     public string? Hotkey { get; set; }
     public string? Icon { get; set; }
 
-    // ai-prompt 用的字段，第四步实现
+    /// <summary>workspace 条目一次打开的条目 id，按顺序打开。</summary>
+    public List<string>? Members { get; set; }
+
+    // ai-prompt 用的字段：交给哪个 AI 网站、提示词
     public string? Provider { get; set; }
     public string? Prompt { get; set; }
 
@@ -165,4 +168,6 @@ public static class ItemTypes
     public const string Script = "script";
     public const string AiWeb = "ai-web";
     public const string AiPrompt = "ai-prompt";
+    /// <summary>工作区：一次打开一组条目。</summary>
+    public const string Workspace = "workspace";
 }

@@ -43,6 +43,15 @@
 - 状态、优先级、子步骤、备注、按项目筛选；重复任务完成后自动排下一次
 - 删除的任务保留 30 天
 
+**工作区：一次打开一组**
+- 点“添加”，再点“新建工作区”，从已有的条目里按顺序勾几个。比如“写论文”= Zotero + Obsidian + 论文文件夹，“投简历”= 招聘网站 + 简历文件夹
+- 图标像手机上的文件夹，排着里面前四个的小图标；点一下全部打开，打不开的会弹通知告诉你是哪个；右键可以编辑
+- AI 也能通过接口打开工作区，不过里面的脚本要勾了“允许 AI 运行”才会跑
+
+**切换窗口**
+- 搜索框打字时，开着的窗口也会出现在结果里（按标题和程序名找，也认拼音），回车就切过去，最小化的会先还原
+- 打 `w` 加空格列出所有开着的窗口
+
 **问 AI**（Alt+W）
 - 在任意窗口选中一段文字按 Alt+W，工作台弹出来，问题已经填好，回车就交给 AI
 - Claude、ChatGPT、Perplexity 直接打开就是这个问题；DeepSeek、Kimi 这类网站会先把问题复制好，打开后按 Ctrl+V 发送
@@ -225,7 +234,7 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 }
 ```
 
-`type` 可以是 app、folder、file、url、ai-web、script、ai-prompt。ai-prompt 是预设提示词，`prompt` 里写 `{text}` 代表选中的文字，`provider` 写交给哪个 AI 网站（比如 deepseek）：
+`type` 可以是 app、folder、file、url、ai-web、script、ai-prompt、workspace。workspace 用 `members` 列出要打开的条目 id：`{ "id": "thesis", "group": "work", "name": "写论文", "type": "workspace", "members": ["zotero", "obsidian", "thesis-folder"] }`。ai-prompt 是预设提示词，`prompt` 里写 `{text}` 代表选中的文字，`provider` 写交给哪个 AI 网站（比如 deepseek）：
 
 ```jsonc
 { "id": "translate", "group": "ai", "name": "翻译选中文字", "type": "ai-prompt", "provider": "deepseek", "prompt": "把下面的内容翻译成中文：\n{text}" }
@@ -261,6 +270,7 @@ src/Launcher.Core/        不依赖界面，可单独测试
 src/Launcher.App/         WPF 界面
   App.xaml.cs               托盘、热键、提醒、窗口的创建和释放
   Services/StartMenuIndex, ClipboardWatcher, FileSearch   开始菜单、剪贴板监听、Everything
+  Services/WindowList       列出开着的窗口、切过去
   Views/MainWindow.*        主窗口，按图标、任务、面板拆分
   Views/Theme.xaml          控件样式；颜色和图标在 Palette.cs
 tests/                    单元测试：dotnet test MyLauncher.sln

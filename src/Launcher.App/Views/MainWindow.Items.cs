@@ -160,6 +160,7 @@ public partial class MainWindow
     private FrameworkElement IconFor(Item item, double size)
     {
         var box = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.27), HorizontalAlignment = HorizontalAlignment.Center };
+        if (item.Type == ItemTypes.Workspace) return WorkspaceIcon(item, box, size);
         var cached = _icons.GetOrQueue(item);
         if (cached is { } c)
         {
@@ -190,6 +191,27 @@ public partial class MainWindow
             t.Margin = new Thickness(0, 0, 0, size * 0.03);
             box.Child = t;
         }
+        return box;
+    }
+
+    /// <summary>工作区的图标：像手机上的文件夹，浅色底上排着里面前四个条目的小图标。</summary>
+    private FrameworkElement WorkspaceIcon(Item item, Border box, double size)
+    {
+        box.Background = Palette.WorkspaceBack;
+        box.BorderBrush = Palette.GlassEdge;
+        box.BorderThickness = new Thickness(1);
+        var members = _hub.MembersOf(item).Take(4).ToList();
+        if (members.Count == 0) { box.Child = Icons.Draw(Icons.Grid, size * 0.45, Palette.Caption, 1.8); return box; }
+        var mini = Math.Floor(size * 0.34);
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Rows = 2, Width = mini * 2 + size * 0.08, Height = mini * 2 + size * 0.08, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var m in members)
+        {
+            var icon = IconFor(m, mini);
+            icon.HorizontalAlignment = HorizontalAlignment.Center;
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            grid.Children.Add(icon);
+        }
+        box.Child = grid;
         return box;
     }
 
@@ -267,6 +289,14 @@ public partial class MainWindow
     private void Open(Item item, bool admin = false)
     {
         if (item.Type == ItemTypes.AiPrompt) { AskWithClipboard(item); _hub.Usage.Record(item.Id); return; }
+        if (item.Type == ItemTypes.Workspace)
+        {
+            var w = _hub.LaunchWorkspace(item);
+            if (w.Opened == 0) { ShowToast(w.Failed.Count > 0 ? "都没打开：" + string.Join("、", w.Failed) : "这个工作区是空的，右键编辑加几个", true); return; }
+            if (w.Failed.Count > 0) _hub.Notify($"{item.Name}：有 {w.Failed.Count} 个没打开", string.Join("、", w.Failed));
+            _app.HidePanel();
+            return;
+        }
         if (item.Type == ItemTypes.Script)
         {
             OpenRunSheet(_hub.Scripts.Start(item));
@@ -373,6 +403,16 @@ public partial class MainWindow
         }
 
         var raw = SearchBox.Text.TrimStart();
+        if (raw.StartsWith("w ", StringComparison.OrdinalIgnoreCase))
+        {
+            SetFooter("打字筛选标题或程序名", "回车 切过去", "Esc 清空");
+            var rest = raw[2..].Trim();
+            var all = rest.Length == 0 ? WindowList.Get().Take(12).ToList() : Windows(rest, 12);
+            foreach (var w in all) AddWindow(w);
+            if (all.Count == 0) AddResult(Badge(Icons.Grid), rest.Length == 0 ? "没有开着的窗口" : $"没有标题里带“{rest}”的窗口", "", _ => { });
+            Select(0);
+            return;
+        }
         if (raw.StartsWith("v ", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("jt ", StringComparison.OrdinalIgnoreCase))
         {
             SetFooter("右键可以删掉一条", "回车 粘贴", "Ctrl+回车 只复制");
@@ -380,7 +420,7 @@ public partial class MainWindow
             return;
         }
 
-        SetFooter("v 加空格 看剪贴板", "↑↓ 选择", "回车 打开", "Ctrl+回车 管理员运行");
+        SetFooter("w 加空格 看所有窗口，v 加空格 看剪贴板", "↑↓ 选择", "回车 打开", "Ctrl+回车 管理员");
         if (Calculator.LooksLikeMath(q) && Calculator.TryEvaluate(q, out var value))
         {
             var answer = Calculator.Format(value);
@@ -388,12 +428,14 @@ public partial class MainWindow
         }
 
         var extra = _hub.Config.Settings.IndexStartMenu ? _app.StartMenu.NotIn(_hub.Config) : null;
-        foreach (var item in _hub.Search(q, 7, extra))
+        foreach (var item in _hub.Search(q, 6, extra))
         {
             var fromStartMenu = item.Id.StartsWith(LauncherHub.StartMenuPrefix, StringComparison.Ordinal);
             var meta = fromStartMenu ? "开始菜单" : _hub.Config.Groups.FirstOrDefault(g => g.Id == item.Group)?.Name ?? "";
             AddResult(IconFor(item, 28), item.Name, meta, ctrl => Open(item, ctrl && item.Type == ItemTypes.App), fromStartMenu ? StartMenuMenu(item) : null);
         }
+        // 开着的窗口：回车切过去
+        foreach (var w in Windows(q, 3)) AddWindow(w);
         foreach (var task in _hub.Tasks.Query("open", text: q).Take(3))
             AddResult(Badge(Icons.Tasks), task.Title, Meta(task), _ => { if (task.Plan is null) OpenTaskSheet(task); else OpenPlan(task.Id); });
         var url = SearchUrlBuilder.Build(q, _hub.Config.Settings.SearchEngine)!;
@@ -527,6 +569,22 @@ public partial class MainWindow
     {
         var d = DateTime.Now - at;
         return d.TotalMinutes < 1 ? "刚刚" : d.TotalHours < 1 ? $"{(int)d.TotalMinutes} 分钟前" : d.TotalDays < 1 ? $"{(int)d.TotalHours} 小时前" : at.ToString("M月d日");
+    }
+
+    private static List<OpenWindow> Windows(string q, int limit) =>
+        WindowList.Get().Select(w => (w, s: Math.Max(SearchMatcher.Score(w.Title, q), SearchMatcher.Score(w.App, q))))
+            .Where(x => x.s > 0).OrderByDescending(x => x.s).Take(limit).Select(x => x.w).ToList();
+
+    private void AddWindow(OpenWindow w)
+    {
+        FrameworkElement icon = w.ExePath is { } exe ? IconFor(new Item { Id = "win:" + exe, Name = w.App, Type = ItemTypes.App, Target = exe }, 30) : Badge(Icons.Grid);
+        var title = w.Title.Length > 60 ? w.Title[..60] + "…" : w.Title;
+        AddResult(icon, title, "切到 " + (w.App.Length > 0 ? w.App : "窗口"), _ =>
+        {
+            if (!WindowList.Activate(w.Handle)) { WindowList.Invalidate(); ShowToast("这个窗口已经关了", true); RefreshResults(); return; }
+            SearchBox.Clear();
+            _app.HidePanel();
+        });
     }
 
     /// <summary>开始菜单里的程序：右键可以放到首页，或者打开所在位置。</summary>

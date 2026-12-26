@@ -52,7 +52,7 @@ public sealed class ApiTools(LauncherHub hub)
             """{"type":"object","properties":{"id":{"type":"string","description":"任务 id"},"step":{"type":"string","description":"get_step 返回的步骤 id"},"result":{"type":"string"}},"required":["id","step","result"]}"""),
         new("list_items", "列出启动器里的快捷方式和脚本，拿到 id 才能启动。",
             """{"type":"object","properties":{"q":{"type":"string"},"group":{"type":"string"}}}""", true),
-        new("launch_item", "打开一个快捷方式（程序、文件夹、文件或网址）。脚本请用 run_script。",
+        new("launch_item", "打开一个快捷方式（程序、文件夹、文件或网址），或者一个工作区（一次打开一组）。脚本请用 run_script。",
             """{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}"""),
         new("add_url", "新增一个网址快捷方式。",
             """{"type":"object","properties":{"url":{"type":"string"},"name":{"type":"string"},"group":{"type":"string","description":"分区 id"}},"required":["url"]}"""),
@@ -154,6 +154,11 @@ public sealed class ApiTools(LauncherHub hub)
             {
                 var item = NeedItem(args);
                 if (item.Type == ItemTypes.Script) throw new ApiException(400, "这是脚本，请用 run_script");
+                if (item.Type == ItemTypes.Workspace)
+                {
+                    var w = hub.LaunchWorkspace(item, fromApi: true);
+                    return Ok(w.Failed.Count == 0 ? $"已打开工作区 {item.Name}（{w.Opened} 个）" : $"已打开 {w.Opened} 个，没打开：{string.Join("、", w.Failed)}");
+                }
                 var r = hub.Launch(item);
                 return r.Ok ? Ok($"已打开 {item.Name}") : throw new ApiException(409, r.Message ?? "启动失败");
             }

@@ -121,6 +121,42 @@ public sealed class LauncherHub
         return r;
     }
 
+    public sealed record WorkspaceResult(int Opened, IReadOnlyList<string> Failed, IReadOnlyList<ScriptRun> Runs);
+
+    /// <summary>工作区里实际会打开的条目：按顺序，去掉找不到的、重复的和嵌套的工作区。</summary>
+    public IReadOnlyList<Item> MembersOf(Item workspace)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return (workspace.Members ?? []).Select(FindItem).OfType<Item>()
+            .Where(i => i.Type != ItemTypes.Workspace && seen.Add(i.Id)).ToList();
+    }
+
+    /// <summary>
+    /// 打开工作区里的每一个条目。脚本照常在后台运行；从本机接口打开时，只运行勾了“允许 AI 运行”的脚本。
+    /// 一个打不开不影响其他的，最后告诉你哪些没打开。
+    /// </summary>
+    public WorkspaceResult LaunchWorkspace(Item workspace, bool fromApi = false)
+    {
+        var failed = new List<string>();
+        var runs = new List<ScriptRun>();
+        var opened = 0;
+        foreach (var m in MembersOf(workspace))
+        {
+            if (m.Type == ItemTypes.Script)
+            {
+                if (fromApi && !m.AllowApi) { failed.Add(m.Name + "（脚本没允许 AI 运行）"); continue; }
+                runs.Add(Scripts.Start(m));
+                opened++;
+                continue;
+            }
+            if (m.Type == ItemTypes.AiPrompt) continue;
+            var r = Launcher.Launch(m);
+            if (r.Ok) opened++; else failed.Add(m.Name);
+        }
+        if (opened > 0) Usage.Record(workspace.Id);
+        return new WorkspaceResult(opened, failed, runs);
+    }
+
     /// <summary>
     /// 搜索条目：名字（含拼音、首字母）、id、网址的域名，再按用过的次数加分。
     /// 界面和本机接口用同一套排序。extra 是配置以外的条目（开始菜单里的程序）。

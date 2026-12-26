@@ -50,7 +50,7 @@ public sealed class LaunchService(IProcessStarter starter)
     public static (ProcessStartInfo? StartInfo, LaunchResult? Failure) BuildStartInfo(Item item, bool forceAdmin = false)
     {
         var target = Expand(item.Target);
-        if (string.IsNullOrWhiteSpace(target) && item.Type != ItemTypes.AiPrompt)
+        if (string.IsNullOrWhiteSpace(target) && item.Type is not (ItemTypes.AiPrompt or ItemTypes.Workspace))
             return (null, LaunchResult.Fail("no_target", $"{item.Name} 没有填 target。"));
 
         switch (item.Type)
@@ -101,6 +101,9 @@ public sealed class LaunchService(IProcessStarter starter)
 
             case ItemTypes.Script:
                 return (null, LaunchResult.Fail("is_script", $"{item.Name} 是脚本，要用 ScriptRunner 运行。"));
+
+            case ItemTypes.Workspace:
+                return (null, LaunchResult.Fail("is_workspace", $"{item.Name} 是工作区，要一个一个打开里面的条目。"));
 
             case ItemTypes.AiPrompt:
                 return (null, LaunchResult.Fail("not_supported_yet", $"{item.Name} 是提示词条目，要在启动器里点它，或者选中文字按 Alt+W 使用。"));
