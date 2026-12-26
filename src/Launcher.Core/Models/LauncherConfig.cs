@@ -54,6 +54,7 @@ public sealed class LauncherSettings
     /// <summary>首页网格里的小组件。</summary>
     public bool ShowAnniversary { get; set; } = true;
     public bool ShowTodo { get; set; } = true;
+    public bool ShowCountdown { get; set; } = true;
 
     /// <summary>“和 AI 一起做”（把任务拆成计划交给 AI）。默认收起，设置里可以打开；已有的计划照常能打开。</summary>
     public bool AiPlans { get; set; }

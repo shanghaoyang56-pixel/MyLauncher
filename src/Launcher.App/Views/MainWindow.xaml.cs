@@ -43,6 +43,8 @@ public partial class MainWindow : Window
         Scrim.MouseLeftButtonDown += (_, e) => { e.Handled = true; CloseSheet(); };
         Results.MouseLeftButtonDown += (_, e) => e.Handled = true;
         GridScroll.ScrollChanged += (_, _) => FadeBottom();
+        Tiles.SizeChanged += (_, _) => Recenter();
+        SizeChanged += (_, _) => Recenter();
         // 鼠标靠近左边时显示分区栏
         PreviewMouseMove += (_, e) => ShowRail(e.GetPosition(this).X < (RailHost.IsVisible ? 64 : 48));
         MouseLeave += (_, _) => ShowRail(false);
@@ -63,6 +65,8 @@ public partial class MainWindow : Window
         Tick();
         _clock.Start();
         RefreshGreeting();
+        RefreshAnniversary();  // 过了零点，月历、天数要换
+        if (_hub.Config.Settings.ShowCountdown) RefreshCountdown();
         RefreshTasks(); // 日期可能变了
         SearchBox.Focus();
         SearchBox.SelectAll();
@@ -125,6 +129,19 @@ public partial class MainWindow : Window
             x.WindowX = Ratio(r.Left, a.Left, a.Right - a.Left - (r.Right - r.Left));
             x.WindowY = Ratio(r.Top, a.Top, a.Bottom - a.Top - (r.Bottom - r.Top));
         });
+    }
+
+    /// <summary>
+    /// 图标不多、下面空出一大片时，把问候、搜索框和网格整块往下挪，放到窗口中间。
+    /// 只按网格本身的高度算，挪动不会改变网格高度，不会来回跳。任务页不挪。
+    /// </summary>
+    private void Recenter()
+    {
+        double shift = 0;
+        if (GridScroll.Visibility == Visibility.Visible && Tiles.ActualHeight > 0 && ActualHeight > 0)
+            shift = Math.Clamp((ActualHeight - HeadRow.Height.Value - Tiles.ActualHeight - 40) / 2, 0, 120);
+        shift = Math.Round(shift);
+        if (Math.Abs(Column.Margin.Top - shift) >= 1) Column.Margin = new Thickness(56, shift, 56, 0);
     }
 
     /// <summary>下面还有图标没显示完时，底部才淡出。按窗口高度算，和内容多少无关。</summary>
@@ -200,6 +217,7 @@ public partial class MainWindow : Window
         TaskPage.Visibility = tasks ? Visibility.Visible : Visibility.Collapsed;
         if (tasks) { Tiles.Children.Clear(); if (_planId is null) BuildTaskPage(); else BuildPlanPage(); }
         else { TaskPage.Children.Clear(); RefreshTiles(); }
+        Recenter();
     }
 
     public void GoTo(string page)
@@ -295,6 +313,7 @@ public partial class MainWindow : Window
         Set(SearchBar, Palette.SearchTint, Palette.SearchEdge);
         Set(_todayCard, Palette.Paper, Palette.GlassEdge);
         Set(_anniversaryGlass, Palette.Paper, Palette.GlassEdge);
+        Set(_countdownCard, Palette.Paper, Palette.GlassEdge);
         RailHint.Fill = photo ? HintOnPhoto : HintOnPaper;
         foreach (var b in RailBottom.Children.OfType<Button>())
             if (photo) b.Foreground = Brushes.White; else b.ClearValue(ForegroundProperty); // 左下角的齿轮在深色照片上也看得见

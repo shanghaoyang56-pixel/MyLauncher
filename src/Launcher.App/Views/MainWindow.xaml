@@ -11,7 +11,7 @@
         <Rectangle x:Name="Dim" Fill="Black" IsHitTestVisible="False" />
 
         <!-- 中间一列：问候和搜索框，下面是网格（或任务页） -->
-        <Grid Margin="56,0">
+        <Grid x:Name="Column" Margin="56,0">
             <Grid.RowDefinitions><RowDefinition x:Name="HeadRow" Height="150" /><RowDefinition /></Grid.RowDefinitions>
 
             <ScrollViewer x:Name="GridScroll" Grid.Row="1" Margin="-13,0" VerticalScrollBarVisibility="Hidden" Focusable="False">

@@ -58,6 +58,12 @@ public partial class MainWindow
             if (s.ShowAnniversary) Tiles.Children.Add(Widget(ref _anniversaryTile, _anniversary, left));
             if (s.ShowTodo) Tiles.Children.Add(Widget(ref _todoTile, _todayCard, Math.Max(1, right)));
         }
+        // 倒计时占两列两行，放在图标区的最前面，图标从它右边排起
+        if (_page == _hub.Config.Groups[0].Id && _hub.Config.Settings.ShowCountdown)
+        {
+            RefreshCountdown();
+            Tiles.Children.Add(Widget(ref _countdownTile, _countdownCard, 2));
+        }
         var shown = ConfigService.ItemsForGroup(_hub.Config, _page);
         foreach (var item in shown) Tiles.Children.Add(Tile(item));
         if (_page == _hub.Config.Groups[0].Id && _hub.Config.Settings.ShowFrequent) AddFrequentTiles(shown);
@@ -99,7 +105,7 @@ public partial class MainWindow
         }
     }
 
-    private Grid? _anniversaryTile, _todoTile;
+    private Grid? _anniversaryTile, _todoTile, _countdownTile;
 
     /// <summary>小组件：占两行高，左右边缘和图标对齐；下面留出一点空，和图标那一行分开。</summary>
     private Grid Widget(ref Grid? tile, FrameworkElement card, int cols)

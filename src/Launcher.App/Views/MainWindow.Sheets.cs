@@ -460,6 +460,16 @@ public partial class MainWindow
         _dial.Ink = onImage ? Colors.White : ((SolidColorBrush)Palette.Text).Color;
         _dial.Hand = onImage ? Colors.White : ((SolidColorBrush)Palette.Accent).Color;
 
+        // 还没设纪念日：左边今天几号，右边这个月的月历（有任务的日子下面一个小点）
+        if (!has && !onImage)
+        {
+            _anniversary.Children.Clear();
+            _anniversary.Children.Add(_anniversaryGlass);
+            _anniversary.Children.Add(CalendarFace());
+            ApplyGlass();
+            return;
+        }
+
         // 上面一行小字写是什么，中间一个大大的衬线数字，下面写从哪天开始
         var number = new TextBlock { Foreground = main, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-2, 4, 0, 0) };
         if (has)
@@ -486,6 +496,145 @@ public partial class MainWindow
         _anniversary.Children.Add(new Grid { Margin = new Thickness(22, 19, 150, 19), Children = { top, number, bottom } });
         _anniversary.Children.Add(_dial);
         _dial.Show(DateTime.Now);
+    }
+
+    /// <summary>月历：周一在前，今天是陶土色圆点，有没做完任务的日子下面一个小点。</summary>
+    private Grid CalendarFace()
+    {
+        var now = DateTime.Now;
+        var today = Today;
+        var busy = _hub.Tasks.Query("open").Where(t => t.Due is { } d && d.Year == now.Year && d.Month == now.Month).Select(t => t.Due!.Value).ToHashSet();
+
+        var left = new Grid { Width = 104 };
+        var month = Ui.Text(now.ToString("yyyy年M月", Zh), 12.5, Palette.Caption);
+        month.VerticalAlignment = VerticalAlignment.Top;
+        var day = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-2, 4, 0, 0) };
+        day.Inlines.Add(new System.Windows.Documents.Run(now.Day.ToString()) { FontFamily = Palette.Digits, FontSize = 46, Foreground = Palette.Text });
+        day.Inlines.Add(new System.Windows.Documents.LineBreak());
+        day.Inlines.Add(new System.Windows.Documents.Run(now.ToString("dddd", Zh)) { FontSize = 13, Foreground = Palette.Caption });
+        var hint = Ui.Text("点击设置纪念日", 11.5, Palette.Caption);
+        hint.VerticalAlignment = VerticalAlignment.Bottom;
+        left.Children.Add(month);
+        left.Children.Add(day);
+        left.Children.Add(hint);
+
+        var weeks = MonthGrid.Build(now.Year, now.Month);
+        var cal = new Grid { Margin = new Thickness(14, 0, 0, 0) };
+        cal.RowDefinitions.Add(new RowDefinition { Height = new GridLength(18) });
+        foreach (var _ in weeks) cal.RowDefinitions.Add(new RowDefinition());
+        for (var c = 0; c < 7; c++) cal.ColumnDefinitions.Add(new ColumnDefinition());
+        string[] names = ["一", "二", "三", "四", "五", "六", "日"];
+        for (var c = 0; c < 7; c++)
+        {
+            var h = Ui.Text(names[c], 11, Palette.Caption);
+            h.HorizontalAlignment = HorizontalAlignment.Center;
+            Grid.SetColumn(h, c);
+            cal.Children.Add(h);
+        }
+        for (var r = 0; r < weeks.Count; r++)
+            for (var c = 0; c < 7; c++)
+            {
+                if (weeks[r][c] is not { } d) continue;
+                var isToday = d == today;
+                var cell = new Grid();
+                if (isToday) cell.Children.Add(new Ellipse { Width = 20, Height = 20, Fill = Palette.Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                var t = Ui.Text(d.Day.ToString(), 11.5, isToday ? Brushes.White : d < today ? Palette.Caption : Palette.Text);
+                t.HorizontalAlignment = HorizontalAlignment.Center;
+                if (isToday) t.FontWeight = FontWeights.SemiBold;
+                cell.Children.Add(t);
+                if (busy.Contains(d) && !isToday)
+                    cell.Children.Add(new Ellipse { Width = 3.5, Height = 3.5, Fill = Palette.Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 0.5) });
+                Grid.SetRow(cell, r + 1);
+                Grid.SetColumn(cell, c);
+                cal.Children.Add(cell);
+            }
+        var face = new DockPanel { Margin = new Thickness(22, 18, 18, 16), Children = { left.Dock(Dock.Left), cal } };
+        return new Grid { Children = { face } };
+    }
+
+    // ---------- 倒计时 ----------
+
+    private readonly Frost _countdownCard = new() { Tint = Palette.Paper, BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(20), Padding = new Thickness(18, 14, 16, 12), Cursor = Cursors.Hand, ToolTip = "点击修改倒计时" };
+    private bool _countdownWired;
+
+    private void RefreshCountdown()
+    {
+        if (!_countdownWired)
+        {
+            _countdownWired = true;
+            _countdownCard.MouseLeftButtonDown += (_, e) => e.Handled = true; // 不当成拖动窗口
+            _countdownCard.MouseLeftButtonUp += (_, _) => OpenCountdownSheet();
+        }
+        var items = Countdowns.Sorted(Countdowns.Read(_hub.Widgets.Load()), Today);
+        var heading = Ui.Text("倒计时", 15);
+        heading.FontFamily = Palette.Serif;
+        var list = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        foreach (var c in items.Take(3))
+        {
+            var days = c.DaysFrom(Today);
+            var right = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+            if (days > 0)
+            {
+                right.Inlines.Add(new System.Windows.Documents.Run(days.ToString("N0")) { FontFamily = Palette.Digits, FontSize = 19, Foreground = days <= 7 ? Palette.Accent : Palette.Text });
+                right.Inlines.Add(new System.Windows.Documents.Run(" 天") { FontSize = 11.5, Foreground = Palette.Caption });
+            }
+            else right.Inlines.Add(new System.Windows.Documents.Run(Countdowns.Label(days)) { FontSize = 12, Foreground = days == 0 ? Palette.Accent : Palette.Caption });
+            var title = Ui.Text(c.Title, 13, days < 0 ? Palette.Caption : Palette.Text);
+            list.Children.Add(new DockPanel { Height = 30, Children = { right.Dock(Dock.Right), title.Margin(0, 0, 8) } });
+        }
+        if (items.Count == 0)
+        {
+            var empty = Ui.Text("记下考试、生日这些日子，\n点这里添加", 12, Palette.Caption);
+            empty.TextWrapping = TextWrapping.Wrap;
+            empty.Margin = new Thickness(0, 10, 0, 0);
+            list.Children.Add(empty);
+        }
+        else if (items.Count > 3) list.Children.Add(Ui.Text($"还有 {items.Count - 3} 个", 11.5, Palette.Caption).Margin(0, 2));
+        _countdownCard.Child = new DockPanel { Children = { heading.Dock(Dock.Top), list } };
+    }
+
+    private void OpenCountdownSheet()
+    {
+        var rows = new StackPanel();
+        void AddRow(string title, string date)
+        {
+            var t = Ui.Input("PaperInput", "例如 软考", title);
+            var d = Ui.Input("PaperInput", "2027-05-23", date);
+            d.Width = 128;
+            DockPanel row = null!;
+            var del = Ui.IconButton("GhostButton", Icons.Close, 30, 14, "删掉这一条", () => rows.Children.Remove(row));
+            row = new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { del.Margin(4).Dock(Dock.Right), d.Margin(8).Dock(Dock.Right), t } };
+            rows.Children.Add(row);
+        }
+        foreach (var c in Countdowns.Sorted(Countdowns.Read(_hub.Widgets.Load()), Today)) AddRow(c.Title, c.Date.ToString("yyyy-MM-dd"));
+        if (rows.Children.Count == 0) AddRow("", "");
+        var add = Ui.Button("GhostButton", "＋ 再加一条", () => { if (rows.Children.Count < Countdowns.Max) AddRow("", ""); }).Margin(-8, 0, 0, 0);
+        add.HorizontalAlignment = HorizontalAlignment.Left;
+        add.Foreground = Palette.Accent;
+        void Save()
+        {
+            var list = new List<Countdown>();
+            foreach (var row in rows.Children.OfType<DockPanel>())
+            {
+                var boxes = row.Children.OfType<TextBox>().ToList();
+                var date = boxes[0];
+                var title = boxes[1];
+                if (title.Text.Trim().Length == 0 && date.Text.Trim().Length == 0) continue;
+                if (title.Text.Trim().Length == 0) { ShowToast("每一条都要写个名字", true); title.Focus(); return; }
+                if (!Countdowns.TryParseDate(date.Text, out var d)) { ShowToast("日期要写成 2027-05-23 这样", true); date.Focus(); return; }
+                list.Add(new Countdown(title.Text.Trim(), d));
+            }
+            var all = _hub.Widgets.Load().AsObject();
+            all["countdowns"] = Countdowns.ToJson(list);
+            if (!_hub.Widgets.TrySave(all, out var error)) { ShowToast(error!, true); return; }
+            CloseSheet();
+            RefreshCountdown();
+        }
+        var note = Ui.Text("日期写成 2027-05-23，到了以后会显示“已过几天”，可以删掉。", 11.5, Palette.InkDim);
+        note.TextWrapping = TextWrapping.Wrap;
+        var body = new StackPanel { Children = { rows, add, note.Margin(0, 6, 0, 0) } };
+        body.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && e.OriginalSource is TextBox) { e.Handled = true; Save(); } };
+        OpenSheet("倒计时", 400, Scroll(body), Footer("保存", Save, null));
     }
 
     private const string ImageFilter = "图片|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif;*.tif;*.tiff;*.heic|所有文件|*.*";
@@ -643,7 +792,8 @@ public partial class MainWindow
                 Ui.Group("问候", "顶部那句“晚上好”后面跟的称呼，空着就只写问候。窗口高度小于 560 时不显示问候。", Ui.Row("称呼", nick)),
                 Ui.Group("首页", "分区栏关着时，鼠标移到窗口左边会出现。图标可以直接拖动排序。",
                     Toggle("一直显示分区栏", s.Sidebar == "always", v => { SaveSettings(x => x.Sidebar = v ? "always" : "auto"); ShowRail(false); }),
-                    Toggle("纪念日", s.ShowAnniversary, v => SaveSettings(x => x.ShowAnniversary = v)), Toggle("待办", s.ShowTodo, v => SaveSettings(x => x.ShowTodo = v)),
+                    Toggle("纪念日（没设日期时显示月历）", s.ShowAnniversary, v => SaveSettings(x => x.ShowAnniversary = v)), Toggle("待办", s.ShowTodo, v => SaveSettings(x => x.ShowTodo = v)),
+                    Toggle("倒计时", s.ShowCountdown, v => SaveSettings(x => x.ShowCountdown = v)),
                     Toggle("在后面补上常用的程序和网站", s.ShowFrequent, v => SaveSettings(x => x.ShowFrequent = v))),
                 Ui.Group("更多功能", "把任务拆成几步，每步交给你、网页 AI 或命令行 AI 去做，结果由你把关。步骤比较多，默认收起；已经建好的计划不受影响。",
                     Toggle("显示“和 AI 一起做”", s.AiPlans, v => SaveSettings(x => x.AiPlans = v))),

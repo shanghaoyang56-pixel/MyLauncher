@@ -64,6 +64,9 @@
 - 默认是仿 Claude 的暖色纸面风格：米白底、白色卡片配细边、陶土色点缀，标题和数字用衬线体
 - 顶部像 Claude 首页一样，一个陶土色星芒加一句衬线体问候（早上好、下午好……），称呼在设置里填；窗口高度小于 560 时省掉这一行
 - 纪念日和今天的待办两张卡片排满第一行，下面是图标；没有图标的条目是浅色底配同色系的首字，“添加”是虚线框
+- 还没设纪念日时，那张卡片显示这个月的月历：今天是陶土色圆点，有没做完任务的日子下面有个小点
+- 倒计时卡片占两格，放在图标前面：点它填几个日期（考试、生日……），显示还剩几天，7 天以内变成陶土色
+- 图标不多时，问候、搜索框和下面的内容整块挪到窗口中间，不会上面挤、下面空
 - 搜索结果下面有一行按键提示，打 + 记任务、v 看剪贴板时提示会跟着变
 - 背景也可以换成内置的远山（跟随时间变色，也可以固定一个时段）或任意图片，暗度可调；换成图片后，图标名字自动改成白字加阴影
 
@@ -203,6 +206,7 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
     "sidebar": "auto",        // 分区栏：auto 靠近左边才显示 / always 一直显示
     "showAnniversary": true, "showTodo": true,
     "nickname": "",           // 问候里的称呼
+    "showCountdown": true,    // 倒计时卡片
     "showFrequent": true,     // 首页补上常用的条目
     "indexStartMenu": true,   // 搜索开始菜单里的程序
     "clipboardHistory": true, "keepClipboardHistory": false,
@@ -232,7 +236,7 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 | 快捷方式、分区、设置 | `config.json` |
 | 任务和计划 | `tasks.json` |
 | 加密后的 API 密钥 | `secrets\` |
-| 纪念日 | `widgets.json` |
+| 纪念日、倒计时 | `widgets.json` |
 | 打开次数（排序用） | `usage.json` |
 | 剪贴板历史（只在打开“重启后保留”时） | `clipboard.json` |
 | 背景图、纪念日卡片图 | `wallpapers\` |
