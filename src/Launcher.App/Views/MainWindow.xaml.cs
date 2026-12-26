@@ -220,10 +220,12 @@ public partial class MainWindow : Window
         return b;
     }
 
+    /// <summary>背景是照片或远山（而不是纸色）时，图标名字用白字加阴影，否则看不清。</summary>
+    private bool _onPhoto;
+
     private void RefreshBackground()
     {
         var s = _hub.Config.Settings;
-        Dim.Opacity = s.WallpaperDim;
         Scene.Phase = s.Scene == "auto" ? Scenery.PhaseAt(DateTime.Now) : s.Scene;
 
         var path = Wallpapers.Resolve(_hub.ConfigFile.DataDirectory, s.Wallpaper);
@@ -237,19 +239,22 @@ public partial class MainWindow : Window
         Wallpaper.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
         Scene.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
         UpdateFrost();
-        if (!ok && !string.IsNullOrWhiteSpace(s.Wallpaper)) ShowToast("背景图片打不开，先用内置的远山", true);
+        if (!ok && !string.IsNullOrWhiteSpace(s.Wallpaper)) ShowToast("背景图片打不开，先用内置背景", true);
     }
 
     private void UpdateFrost()
     {
         var s = _hub.Config.Settings;
+        _onPhoto = Wallpaper.Source is not null || Scene.Phase != "paper";
+        var dim = _onPhoto ? s.WallpaperDim : 0; // 纸色背景不压暗
+        Dim.Opacity = dim;
         var size = new Size(s.WindowWidth, s.WindowHeight);
         if (Wallpaper.Source is System.Windows.Media.Imaging.BitmapSource image)
         {
             var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
-            Frost.Update((dc, r) => dc.DrawRectangle(brush, null, r), size, s.WallpaperDim);
+            Frost.Update((dc, r) => dc.DrawRectangle(brush, null, r), size, dim);
         }
-        else Frost.Update((dc, r) => Scenery.Draw(dc, r, Scene.Phase), size, s.WallpaperDim);
+        else Frost.Update((dc, r) => Scenery.Draw(dc, r, Scene.Phase), size, dim);
     }
 
     /// <summary>弹窗和分区栏出现时的淡入，时间很短，只是不突兀。</summary>
@@ -276,7 +281,7 @@ public partial class MainWindow : Window
     public void ShowToast(string message, bool error = false, (string Text, Action Run)? action = null)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var t = Ui.Text(message, 12.5, error ? Palette.Late : Palette.Text);
+        var t = Ui.Text(message, 12.5, error ? Palette.LateOnDark : Palette.OnDark);
         t.TextWrapping = TextWrapping.Wrap;
         t.MaxWidth = Math.Max(200, Width - 220);
         row.Children.Add(t);
@@ -284,7 +289,7 @@ public partial class MainWindow : Window
         {
             var b = Ui.Button("GlassButton", a.Text, () => { Toast.Visibility = Visibility.Collapsed; a.Run(); }).Margin(12);
             b.Padding = new Thickness(8, 2, 8, 2);
-            b.Foreground = Palette.Priority[2];
+            b.Foreground = Palette.LateOnDark;
             row.Children.Add(b);
         }
         Toast.Child = row;

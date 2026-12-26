@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:Launcher.App.Views"
         Title="MyLauncher" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
-        WindowStartupLocation="Manual" Width="960" Height="600" Background="#1B1D21" AllowDrop="True"
+        WindowStartupLocation="Manual" Width="960" Height="600" Background="#F5F4EE" AllowDrop="True"
         FontFamily="{x:Static v:Palette.Ui}" FontSize="13" UseLayoutRounding="True">
     <Grid x:Name="Root">
         <v:Scenery x:Name="Scene" />
@@ -19,33 +19,36 @@
             </ScrollViewer>
             <DockPanel x:Name="TaskPage" Grid.Row="1" MaxWidth="720" Margin="0,0,0,22" Visibility="Collapsed" />
 
-            <v:Frost x:Name="SearchBar" Height="44" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="22" Tint="{x:Static v:Palette.SearchTint}" BorderBrush="{x:Static v:Palette.GlassEdge}" BorderThickness="1">
+            <!-- 搜索框：像 Claude 的输入框，白底、细边、很淡的阴影 -->
+            <v:Frost x:Name="SearchBar" Height="46" VerticalAlignment="Center" HorizontalAlignment="Center" CornerRadius="16" Tint="{x:Static v:Palette.SearchTint}" BorderBrush="{x:Static v:Palette.GlassEdge}" BorderThickness="1">
+                <v:Frost.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="2" Direction="270" Opacity="0.07" Color="#5A4632" /></v:Frost.Effect>
                 <DockPanel>
                     <Button x:Name="EngineButton" Style="{StaticResource GlassButton}" DockPanel.Dock="Left" Margin="8,0,0,0" Padding="8,5" VerticalAlignment="Center" />
-                    <TextBox x:Name="SearchBox" Style="{StaticResource InputBase}" Background="Transparent" Foreground="White" CaretBrush="White" FontSize="14.5" Padding="4,0" />
+                    <TextBox x:Name="SearchBox" Style="{StaticResource InputBase}" Background="Transparent" Foreground="{x:Static v:Palette.Text}" CaretBrush="{x:Static v:Palette.Accent}" FontSize="14.5" Padding="4,0" />
                 </DockPanel>
             </v:Frost>
-            <v:Frost x:Name="Results" Grid.Row="1" Margin="0,-18,0,20" VerticalAlignment="Top" HorizontalAlignment="Center" Padding="5" CornerRadius="18" Tint="{x:Static v:Palette.PopupTint}" BorderBrush="{x:Static v:Palette.GlassEdge}" BorderThickness="1" Visibility="Collapsed">
+            <v:Frost x:Name="Results" Grid.Row="1" Margin="0,-18,0,20" VerticalAlignment="Top" HorizontalAlignment="Center" Padding="5" CornerRadius="16" Tint="{x:Static v:Palette.PopupTint}" BorderBrush="{x:Static v:Palette.GlassEdge}" BorderThickness="1" Visibility="Collapsed">
+                <v:Frost.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="4" Direction="270" Opacity="0.10" Color="#5A4632" /></v:Frost.Effect>
                 <StackPanel x:Name="ResultList" />
             </v:Frost>
         </Grid>
 
         <!-- 分区栏：默认藏起来，鼠标移到左边才出现；齿轮一直在 -->
-        <Rectangle x:Name="RailHint" Width="3" Height="44" RadiusX="1.5" RadiusY="1.5" Fill="#66FFFFFF" HorizontalAlignment="Left" Margin="4,0" />
-        <v:Frost x:Name="RailHost" Width="56" HorizontalAlignment="Left" Visibility="Collapsed">
+        <Rectangle x:Name="RailHint" Width="3" Height="44" RadiusX="1.5" RadiusY="1.5" Fill="#33584A36" HorizontalAlignment="Left" Margin="4,0" />
+        <v:Frost x:Name="RailHost" Width="56" HorizontalAlignment="Left" BorderBrush="{x:Static v:Palette.GlassEdge}" BorderThickness="0,0,1,0" Visibility="Collapsed">
             <StackPanel x:Name="Rail" VerticalAlignment="Center" Margin="8,0" />
         </v:Frost>
         <StackPanel x:Name="RailBottom" Width="40" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,0,0,10" />
 
         <!-- 弹窗：设置、编辑任务、编辑快捷方式、脚本输出 -->
         <Grid x:Name="SheetLayer" Visibility="Collapsed">
-            <Rectangle x:Name="Scrim" Fill="#73000000" />
-            <Border x:Name="Sheet" HorizontalAlignment="Center" Margin="24" CornerRadius="18" Background="{x:Static v:Palette.Paper}" />
+            <Rectangle x:Name="Scrim" Fill="#591F1E1C" />
+            <Border x:Name="Sheet" HorizontalAlignment="Center" Margin="24" CornerRadius="16" Background="{x:Static v:Palette.Paper}" />
         </Grid>
 
-        <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="40,0,40,22" Padding="16,9" CornerRadius="19" Background="#F22C2C2E" Visibility="Collapsed" />
-        <Border x:Name="DropHint" BorderBrush="#B3FFFFFF" BorderThickness="2" CornerRadius="16" Margin="10" Background="#99000000" IsHitTestVisible="False" Visibility="Collapsed">
-            <TextBlock Text="松开即可添加到当前分区" Foreground="White" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="40,0,40,22" Padding="16,9" CornerRadius="12" Background="#F21F1E1C" Visibility="Collapsed" />
+        <Border x:Name="DropHint" BorderBrush="{x:Static v:Palette.Accent}" BorderThickness="2" CornerRadius="16" Margin="10" Background="#CCF5F4EE" IsHitTestVisible="False" Visibility="Collapsed">
+            <TextBlock Text="松开即可添加到当前分区" Foreground="{x:Static v:Palette.Accent}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
     </Grid>
 </Window>

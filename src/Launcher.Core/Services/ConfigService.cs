@@ -61,7 +61,7 @@ public sealed class ConfigService
 
         var result = Parse(json);
 
-        // 第一版生成的配置（version 1）图标是 48px，工作台界面按 64px 设计，升级一次
+        // 旧版本的配置升级一次（图标大小、默认背景），见 Migrate
         if (Migrate(result.Config))
         {
             try { Save(result.Config); } catch (IOException) { /* 写不进去就下次再升级 */ }
@@ -69,7 +69,7 @@ public sealed class ConfigService
         return result with { CreatedDefault = created };
     }
 
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     public const int MinWindowWidth = 720, MaxWindowWidth = 2400, MinWindowHeight = 460, MaxWindowHeight = 1600;
 
@@ -78,8 +78,11 @@ public sealed class ConfigService
     {
         if (config.Version >= CurrentVersion) return false;
         // 第一版默认 48px、全屏版默认 64px，小窗版按 56px 设计；用户自己改过的大小不动
-        if (config.Settings.IconSize is 48 or 64)
+        if (config.Version < 3 && config.Settings.IconSize is 48 or 64)
             config.Settings.IconSize = 56;
+        // 第四版界面改成仿 Claude 的纸色风格：原来用默认远山、没选自己图片的，换成纸色；选了图片或固定了时段的不动
+        if (config.Version < 4 && config.Settings.Scene == "auto" && string.IsNullOrWhiteSpace(config.Settings.Wallpaper))
+            config.Settings.Scene = "paper";
         config.Version = CurrentVersion;
         return true;
     }
@@ -131,7 +134,7 @@ public sealed class ConfigService
             warnings.Add($"searchEngine = {config.Settings.SearchEngine} 不认识，按 bing 处理。");
             config.Settings.SearchEngine = "bing";
         }
-        if (config.Settings.Scene is not ("auto" or "dawn" or "day" or "dusk" or "night")) config.Settings.Scene = "auto";
+        if (config.Settings.Scene is not ("paper" or "auto" or "dawn" or "day" or "dusk" or "night")) config.Settings.Scene = "paper";
         if (config.Settings.Api.Port is < 1024 or > 65535)
         {
             warnings.Add($"api.port = {config.Settings.Api.Port} 不合理，按 51888 处理。");

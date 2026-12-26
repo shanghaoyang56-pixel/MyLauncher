@@ -225,7 +225,7 @@ public class MigrationTests
             var config = service.Load().Config;
             Assert.Equal(56, config.Settings.IconSize);
             Assert.Equal(ConfigService.CurrentVersion, config.Version);
-            Assert.Contains("\"version\": 3", File.ReadAllText(service.ConfigPath));
+            Assert.Contains($"\"version\": {ConfigService.CurrentVersion}", File.ReadAllText(service.ConfigPath));
             Assert.Equal(960, config.Settings.WindowWidth); // 旧配置没有窗口大小，用默认值
         }
         finally
@@ -248,6 +248,36 @@ public class MigrationTests
         var config = ConfigService.Parse("""{ "settings": { "windowWidth": 100, "windowHeight": 99999 }, "groups": [ { "id": "g", "name": "G" } ] }""").Config;
         Assert.Equal(ConfigService.MinWindowWidth, config.Settings.WindowWidth);
         Assert.Equal(ConfigService.MaxWindowHeight, config.Settings.WindowHeight);
+    }
+
+    [Fact]
+    public void DefaultMountainsBecomePaperButOwnChoicesStay()
+    {
+        static LauncherConfig Parse(string settings) =>
+            ConfigService.Parse($$"""{ "version": 3, "settings": {{settings}}, "groups": [ { "id": "g", "name": "G" } ] }""").Config;
+
+        var plain = Parse("""{ "scene": "auto" }""");
+        Assert.True(ConfigService.Migrate(plain));
+        Assert.Equal("paper", plain.Settings.Scene);
+
+        var fixedDusk = Parse("""{ "scene": "dusk" }""");
+        ConfigService.Migrate(fixedDusk);
+        Assert.Equal("dusk", fixedDusk.Settings.Scene);
+
+        var withPicture = Parse("""{ "scene": "auto", "wallpaper": "wallpapers/a.jpg" }""");
+        ConfigService.Migrate(withPicture);
+        Assert.Equal("auto", withPicture.Settings.Scene);
+
+        Assert.Equal("paper", ConfigService.Parse(DefaultConfig.Json).Config.Settings.Scene);
+        Assert.Equal("paper", Parse("""{ "scene": "weird" }""").Settings.Scene);
+    }
+
+    [Fact]
+    public void Version3IconSizeIsLeftAlone()
+    {
+        var config = ConfigService.Parse("""{ "version": 3, "settings": { "iconSize": 64 }, "groups": [ { "id": "g", "name": "G" } ] }""").Config;
+        ConfigService.Migrate(config);
+        Assert.Equal(64, config.Settings.IconSize);
     }
 
     [Fact]

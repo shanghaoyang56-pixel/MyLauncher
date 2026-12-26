@@ -62,8 +62,8 @@ internal static class Ui
             list.Children.Add(new Border { MinHeight = 44, Padding = new Thickness(14, 6, 14, 6), Child = rows[i] });
         }
         var all = new StackPanel { Margin = new Thickness(0, 0, 0, 18) };
-        if (title is not null) all.Children.Add(Text(title, 12, Palette.InkDim).Margin(14, 0, 14, 6));
-        all.Children.Add(new Border { Background = Brushes.White, CornerRadius = new CornerRadius(11), Child = list });
+        if (title is not null) all.Children.Add(Text(title, 12, Palette.InkDim, bold: true).Margin(14, 0, 14, 6));
+        all.Children.Add(new Border { Background = Brushes.White, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = list });
         if (note is not null)
         {
             var n = Text(note, 11.5, Palette.InkDim).Margin(14, 6, 14);
@@ -193,6 +193,11 @@ public sealed class ClockDial : FrameworkElement
 {
     private DateTime _time;
 
+    /// <summary>刻度和时针分针的颜色：白色卡片上是深色，照片上是白色。</summary>
+    public Color Ink { get; set; } = Colors.White;
+    /// <summary>中心圆点和分针的强调色。</summary>
+    public Color Hand { get; set; } = Colors.White;
+
     /// <summary>分钟变了返回 true。</summary>
     public bool Show(DateTime now)
     {
@@ -209,12 +214,14 @@ public sealed class ClockDial : FrameworkElement
         if (r <= 4) return;
         var c = new Point(ActualWidth / 2, ActualHeight / 2);
         Point At(double turn, double length) => new(c.X + Math.Sin(turn * Math.Tau) * length * r, c.Y - Math.Cos(turn * Math.Tau) * length * r);
-        Pen Line(double width, byte alpha) => new(new SolidColorBrush(Color.FromArgb(alpha, 255, 255, 255)), width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        dc.DrawEllipse(Palette.Brush("#1A000000"), Line(1.6, 220), c, r, r);
-        for (var i = 0; i < 60; i++) dc.DrawLine(Line(i % 5 == 0 ? 1.6 : 0.8, (byte)(i % 5 == 0 ? 230 : 130)), At(i / 60.0, i % 5 == 0 ? 0.86 : 0.9), At(i / 60.0, 0.94));
+        Pen Line(Color color, double width, byte alpha) => new(new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B)), width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var light = Ink.R > 200 && Ink.G > 200 && Ink.B > 200;
+        dc.DrawEllipse(new SolidColorBrush(light ? Color.FromArgb(26, 0, 0, 0) : Color.FromArgb(255, 0xFA, 0xF9, 0xF5)), Line(Ink, 1.4, (byte)(light ? 220 : 60)), c, r, r);
+        for (var i = 0; i < 60; i++)
+            dc.DrawLine(Line(Ink, i % 5 == 0 ? 1.6 : 0.8, (byte)(i % 5 == 0 ? (light ? 230 : 170) : (light ? 130 : 70))), At(i / 60.0, i % 5 == 0 ? 0.84 : 0.89), At(i / 60.0, 0.93));
         var minute = _time.Minute / 60.0;
-        dc.DrawLine(Line(3.4, 255), At((_time.Hour % 12 + minute) / 12 + 0.5, 0.1), At((_time.Hour % 12 + minute) / 12, 0.5));
-        dc.DrawLine(Line(2.4, 255), At(minute + 0.5, 0.12), At(minute, 0.76));
-        dc.DrawEllipse(Palette.Text, null, c, 3, 3);
+        dc.DrawLine(Line(Ink, 3.4, 255), At((_time.Hour % 12 + minute) / 12 + 0.5, 0.1), At((_time.Hour % 12 + minute) / 12, 0.5));
+        dc.DrawLine(Line(Hand, 2.2, 255), At(minute + 0.5, 0.12), At(minute, 0.76));
+        dc.DrawEllipse(new SolidColorBrush(Hand), null, c, 3, 3);
     }
 }

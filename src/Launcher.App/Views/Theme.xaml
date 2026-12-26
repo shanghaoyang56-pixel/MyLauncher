@@ -4,7 +4,7 @@
 
     <Style x:Key="FocusRing">
         <Setter Property="Control.Template">
-            <Setter.Value><ControlTemplate><Rectangle Stroke="#6AA5FF" StrokeThickness="2" RadiusX="9" RadiusY="9" Margin="-2" /></ControlTemplate></Setter.Value>
+            <Setter.Value><ControlTemplate><Rectangle Stroke="#D97757" StrokeThickness="2" RadiusX="9" RadiusY="9" Margin="-2" /></ControlTemplate></Setter.Value>
         </Setter>
     </Style>
 
@@ -81,7 +81,7 @@
                         <Border x:Name="B" CornerRadius="7" Padding="11,4.5" Background="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
                     </Grid>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#0F3C3C43" /></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#0F4A3F2A" /></Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="B" Property="Background" Value="White" /><Setter TargetName="S" Property="Visibility" Value="Visible" />
                             <Setter Property="FontWeight" Value="SemiBold" />
@@ -138,7 +138,7 @@
                             <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleX)" To="1.07" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)" To="1.07" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.EnterActions>
                             <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="C" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.12"><DoubleAnimation.EasingFunction><QuadraticEase /></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.ExitActions>
                         </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#CCFFFFFF" /></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#D97757" /></Trigger>
                         <Trigger Property="IsPressed" Value="True"><Setter TargetName="C" Property="Opacity" Value="0.8" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -174,9 +174,9 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="B" CornerRadius="14" Padding="12,5" Background="#14787880"><ContentPresenter VerticalAlignment="Center" /></Border>
+                    <Border x:Name="B" CornerRadius="14" Padding="12,5" Background="#F0EEE6"><ContentPresenter VerticalAlignment="Center" /></Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#24787880" /></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#E8E5DB" /></Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="B" Property="Background" Value="{x:Static v:Palette.Accent}" />
                             <Setter Property="Foreground" Value="White" />
@@ -217,8 +217,8 @@
                 <ControlTemplate TargetType="CheckBox">
                     <DockPanel Background="Transparent">
                         <Grid DockPanel.Dock="Right" Width="42" Height="25" VerticalAlignment="Center" Margin="12,0,0,0">
-                            <Border CornerRadius="12.5" Background="#29787880" />
-                            <Border x:Name="T" CornerRadius="12.5" Background="#34C759" Opacity="0" />
+                            <Border CornerRadius="12.5" Background="#DCD8CC" />
+                            <Border x:Name="T" CornerRadius="12.5" Background="#C96442" Opacity="0" />
                             <Grid x:Name="K" Width="21" Height="21" HorizontalAlignment="Left" Margin="2,0">
                                 <Grid.RenderTransform><TranslateTransform /></Grid.RenderTransform>
                                 <Ellipse Fill="#26000000" Margin="-0.5,1,-0.5,-2" /><Ellipse Fill="White" />
@@ -268,7 +268,7 @@
     <Style x:Key="GlassInput" TargetType="TextBox" BasedOn="{StaticResource InputBase}">
         <Setter Property="Background" Value="{x:Static v:Palette.GlassInput}" />
         <Setter Property="Foreground" Value="{x:Static v:Palette.Text}" />
-        <Setter Property="CaretBrush" Value="White" />
+        <Setter Property="CaretBrush" Value="{x:Static v:Palette.Accent}" />
         <Setter Property="Padding" Value="9,0" />
         <Setter Property="Height" Value="32" />
     </Style>
@@ -298,7 +298,7 @@
                 <ControlTemplate TargetType="ScrollBar">
                     <Track x:Name="PART_Track" IsDirectionReversed="True">
                         <Track.Thumb>
-                            <Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="2" Background="#808FA3B0" Margin="1.5,0" /></ControlTemplate></Thumb.Template></Thumb>
+                            <Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="2" Background="#4D8A8577" Margin="1.5,0" /></ControlTemplate></Thumb.Template></Thumb>
                         </Track.Thumb>
                     </Track>
                 </ControlTemplate>
@@ -314,7 +314,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid Background="Transparent">
-                        <Border Height="4" CornerRadius="2" Background="#22242830" VerticalAlignment="Center" />
+                        <Border Height="4" CornerRadius="2" Background="#DCD8CC" VerticalAlignment="Center" />
                         <Track x:Name="PART_Track">
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton Command="Slider.DecreaseLarge" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"><Border Height="4" CornerRadius="2" Background="{x:Static v:Palette.Accent}" VerticalAlignment="Center" /></Border></ControlTemplate></RepeatButton.Template></RepeatButton>
@@ -346,8 +346,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
-                    <Border Background="{x:Static v:Palette.Paper}" BorderBrush="{x:Static v:Palette.Line}" BorderThickness="1" CornerRadius="11" Padding="5" MinWidth="160" Margin="2,2,12,14">
-                        <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.22" /></Border.Effect>
+                    <Border Background="{x:Static v:Palette.Paper}" BorderBrush="{x:Static v:Palette.Line}" BorderThickness="1" CornerRadius="12" Padding="5" MinWidth="160" Margin="2,2,12,14">
+                        <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.12" Color="#5A4632" /></Border.Effect>
                         <StackPanel IsItemsHost="True" />
                     </Border>
                 </ControlTemplate>
@@ -359,7 +359,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
                     <Border x:Name="B" CornerRadius="7" Padding="11,6" Background="Transparent"><ContentPresenter ContentSource="Header" TextBlock.Foreground="{TemplateBinding Foreground}" /></Border>
-                    <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="B" Property="Background" Value="{x:Static v:Palette.Accent}" /><Setter Property="Foreground" Value="White" /></Trigger></ControlTemplate.Triggers>
+                    <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="B" Property="Background" Value="{x:Static v:Palette.Fill}" /></Trigger></ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

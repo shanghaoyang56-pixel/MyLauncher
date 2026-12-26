@@ -21,7 +21,9 @@ public partial class MainWindow
         _shownRun = null;
         Toast.Visibility = Visibility.Collapsed; // 旧提示不要盖住新面板
         var close = Ui.IconButton("GhostButton", Icons.Close, 30, 16, "关闭", CloseSheet);
-        var head = new DockPanel { Margin = new Thickness(20, 14, 12, 10), Children = { close.Dock(Dock.Right), Ui.Text(title, 15, Palette.Ink, bold: true) } };
+        var name = Ui.Text(title, 17, Palette.Ink);
+        name.FontFamily = Palette.Serif; // 标题用衬线体，和 Claude 一样
+        var head = new DockPanel { Margin = new Thickness(20, 14, 12, 10), Children = { close.Dock(Dock.Right), name } };
         var panel = new DockPanel { Children = { head.Dock(Dock.Top) } };
         if (footer is FrameworkElement f) panel.Children.Add(f.Margin(20, 10, 20, 16).Dock(Dock.Bottom));
         panel.Children.Add(body);
@@ -333,7 +335,7 @@ public partial class MainWindow
 
         if (_anniversaryBack is null)
         {
-            _anniversaryBack = new Rectangle { RadiusX = 20, RadiusY = 20 };
+            _anniversaryBack = new Rectangle { RadiusX = 18, RadiusY = 18 };
             _anniversary.MouseLeftButtonDown += (_, e) => e.Handled = true; // 不当成拖动窗口
             _anniversary.MouseLeftButtonUp += (_, _) => OpenAnniversarySheet();
             _anniversary.SizeChanged += (_, e) => _dial.Width = Math.Max(0, e.NewSize.Height - 28);
@@ -347,29 +349,36 @@ public partial class MainWindow
             var image = path is null ? null : Wallpapers.Load(path, (int)(400 * scale), (int)(170 * scale));
             _anniversaryBack.Fill = image is not null
                 ? new ImageBrush(image) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top }
-                : new LinearGradientBrush(Color.FromRgb(0x4B, 0x6C, 0xB7), Color.FromRgb(0x9B, 0x6F, 0xB0), 35);
+                : Palette.Tint; // 没选图片时是一张白色卡片
+            _anniversaryBack.Stroke = image is not null ? null : Palette.GlassEdge;
+            _anniversaryBack.StrokeThickness = 1;
         }
+        var onImage = _anniversaryBack.Fill is ImageBrush;
+        Brush main = onImage ? Brushes.White : Palette.Text, dim = onImage ? Palette.Brush("#D9FFFFFF") : Palette.TextDim;
+        _dial.Ink = onImage ? Colors.White : ((SolidColorBrush)Palette.Text).Color;
+        _dial.Hand = onImage ? Colors.White : ((SolidColorBrush)Palette.Accent).Color;
 
-        var number = new TextBlock { Foreground = Palette.Text, VerticalAlignment = VerticalAlignment.Center };
+        var number = new TextBlock { Foreground = main, VerticalAlignment = VerticalAlignment.Center };
         if (has)
         {
-            number.Inlines.Add(new System.Windows.Documents.Run(Math.Abs(days).ToString("N0")) { FontFamily = Palette.Digits, FontSize = 38, FontWeight = FontWeights.SemiBold });
-            number.Inlines.Add(new System.Windows.Documents.Run(days >= 0 ? "  天" : "  天后") { FontSize = 13 });
+            number.Inlines.Add(new System.Windows.Documents.Run(Math.Abs(days).ToString("N0")) { FontFamily = Palette.Digits, FontSize = 40 });
+            number.Inlines.Add(new System.Windows.Documents.Run(days >= 0 ? "  天" : "  天后") { FontSize = 13, Foreground = dim });
         }
         else // 还没设置纪念日时先当日历用
         {
-            number.Inlines.Add(new System.Windows.Documents.Run(DateTime.Now.Day.ToString()) { FontFamily = Palette.Digits, FontSize = 42, FontWeight = FontWeights.SemiBold });
-            number.Inlines.Add(new System.Windows.Documents.Run("  " + DateTime.Now.ToString("dddd", Zh)) { FontSize = 14 });
+            number.Inlines.Add(new System.Windows.Documents.Run(DateTime.Now.Day.ToString()) { FontFamily = Palette.Digits, FontSize = 44 });
+            number.Inlines.Add(new System.Windows.Documents.Run("  " + DateTime.Now.ToString("dddd", Zh)) { FontSize = 14, Foreground = dim });
         }
-        var top = Ui.Text(has ? title : DateTime.Now.ToString("yyyy年M月", Zh), 13.5, bold: true);
+        var top = Ui.Text(has ? title : DateTime.Now.ToString("yyyy年M月", Zh), 13.5, main, bold: true);
         top.VerticalAlignment = VerticalAlignment.Top;
-        var bottom = Ui.Text(has ? date.ToString("yyyy年M月d日", Zh) : "点击设置纪念日", 12.5, Palette.TextDim);
+        var bottom = Ui.Text(has ? date.ToString("yyyy年M月d日", Zh) : "点击设置纪念日", 12.5, dim);
         bottom.VerticalAlignment = VerticalAlignment.Bottom;
 
         _anniversary.Children.Clear();
         _anniversary.Children.Add(_anniversaryBack);
-        // 左边压暗一点，任何图片上字都看得清
-        _anniversary.Children.Add(new Rectangle { RadiusX = 20, RadiusY = 20, Fill = new LinearGradientBrush(Color.FromArgb((byte)(path is null ? 30 : 150), 0, 0, 0), Color.FromArgb((byte)(path is null ? 0 : 40), 0, 0, 0), 0) });
+        // 有图片时左边压暗一点，任何图片上字都看得清
+        if (onImage)
+            _anniversary.Children.Add(new Rectangle { RadiusX = 20, RadiusY = 20, Fill = new LinearGradientBrush(Color.FromArgb(150, 0, 0, 0), Color.FromArgb(40, 0, 0, 0), 0) });
         _anniversary.Children.Add(new Grid { Margin = new Thickness(20, 16, 150, 16), Children = { top, number, bottom } });
         _anniversary.Children.Add(_dial);
         _dial.Show(DateTime.Now);
@@ -443,8 +452,8 @@ public partial class MainWindow
                 SaveSettings(x => x.Wallpaper = saved);
             });
         });
-        var reset = Ui.Button("PaperButton", "用内置远山", () => SaveSettings(x => x.Wallpaper = "")).Margin(8);
-        var scene = Ui.Segments([("auto", "跟随时间"), ("dawn", "清晨"), ("day", "白天"), ("dusk", "黄昏"), ("night", "夜晚")], s.Scene,
+        var reset = Ui.Button("PaperButton", "用内置背景", () => SaveSettings(x => x.Wallpaper = "")).Margin(8);
+        var scene = Ui.Segments([("paper", "纸色"), ("auto", "远山·随时间"), ("dawn", "清晨"), ("day", "白天"), ("dusk", "黄昏"), ("night", "夜晚")], s.Scene,
             v => SaveSettings(x => { x.Scene = v; x.Wallpaper = ""; }));
         var dim = new Slider { Minimum = 0, Maximum = 0.8, Value = s.WallpaperDim, SmallChange = 0.05, LargeChange = 0.1, IsMoveToPointEnabled = true };
         dim.ValueChanged += (_, _) => Dim.Opacity = dim.Value; // 先预览
@@ -528,7 +537,7 @@ public partial class MainWindow
             ("壁纸", Icons.Image, "#32ADE6",
             [
                 Ui.Group("图片", null, Ui.Row("自己的图片", Pair(pick, reset)), Ui.Row("暗度", dim.Margin(10))),
-                Ui.Group("内置远山", "配色可以跟着时间变，也可以固定一个时段。", Ui.Row("时段", scene)),
+                Ui.Group("内置背景", "纸色是仿 Claude 的米白底；远山的配色可以跟着时间变，也可以固定一个时段。", Ui.Row("背景", scene)),
             ]),
             ("搜索引擎", Icons.Search, "#FF9500", [Ui.Group(null, "直接打字就会搜索，快捷方式和任务排在网页前面。", Ui.Row("网页搜索", engine))]),
             ("AI 起草", Icons.ForGroup("ai"), "#AF52DE",
@@ -552,7 +561,8 @@ public partial class MainWindow
             ]),
         ];
 
-        var heading = Ui.Text("", 17, Palette.Ink, bold: true);
+        var heading = Ui.Text("", 20, Palette.Ink);
+        heading.FontFamily = Palette.Serif;
         var content = new StackPanel();
         void Show(int i)
         {
@@ -567,7 +577,8 @@ public partial class MainWindow
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             var item = new RadioButton { Style = Ui.Style("NavChip"), Content = row, IsChecked = i == open };
             var name = new TextBlock { Text = pages[i].Name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-            row.Children.Add(new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(6), Background = Palette.Brush(pages[i].Color), Child = Icons.Draw(pages[i].Icon, 15, Brushes.White, 2) });
+            // 只画线条图标，跟着文字颜色走（选中时变白），不再用彩色方块
+            row.Children.Add(Icons.Draw(pages[i].Icon, 17, null, 1.8));
             row.Children.Add(name);
             item.Checked += (_, _) => Show(index);
             nav.Children.Add(item);

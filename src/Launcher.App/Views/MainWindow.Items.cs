@@ -58,8 +58,8 @@ public partial class MainWindow
 
         var add = new Border
         {
-            Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(IconSize * 0.25), Background = Palette.GlassInput,
-            BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), Child = Icons.Draw(Icons.Plus, 22, Palette.Text),
+            Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(IconSize * 0.25), Background = Palette.Tint,
+            BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), Child = Icons.Draw(Icons.Plus, 22, Palette.TextDim),
         };
         Tiles.Children.Add(TileButton(add, "添加", "添加网址、程序、文件夹或脚本", () => OpenItemSheet(null)));
     }
@@ -80,7 +80,9 @@ public partial class MainWindow
         return tile;
     }
 
-    /// <summary>名字下面垫一层偏移 1px 的深色，浅色壁纸上也看得清，比阴影特效省得多。</summary>
+    /// <summary>
+    /// 纸色背景上直接用深色字。照片或远山背景上用白字，下面垫一层偏移 1px 的深色，浅色壁纸上也看得清，比阴影特效省得多。
+    /// </summary>
     private Grid Label(string name)
     {
         TextBlock Text(Brush color)
@@ -90,7 +92,10 @@ public partial class MainWindow
             t.HorizontalAlignment = HorizontalAlignment.Center;
             return t;
         }
-        return new Grid { Height = 16, Margin = new Thickness(0, 7, 0, 3), Children = { Text(ShadeBrush).Margin(0, 1.2), Text(Palette.Text) } };
+        var grid = new Grid { Height = 16, Margin = new Thickness(0, 7, 0, 3) };
+        if (_onPhoto) { grid.Children.Add(Text(ShadeBrush).Margin(0, 1.2)); grid.Children.Add(Text(Brushes.White)); }
+        else grid.Children.Add(Text(Palette.Text));
+        return grid;
     }
 
     private Button Tile(Item item)
@@ -126,6 +131,7 @@ public partial class MainWindow
             {
                 box.Background = Brushes.White;
                 box.BorderBrush = Palette.Line;
+                box.BorderThickness = new Thickness(1); // 白色图标在米白底上靠这道细边分出来
                 if (c.Full && FillsEdge(image)) // 白底上再铺图，图标四角透明也不会漏出壁纸
                     box.Child = new Border { CornerRadius = box.CornerRadius, Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill } };
                 else if (c.Full) box.Child = new Image { Source = image, Width = size * 0.72, Height = size * 0.72 }; // 镂空的标志留出白边
@@ -134,11 +140,11 @@ public partial class MainWindow
             }
         }
         box.Background = Palette.ForName(item.Name);
-        if (item.Type == ItemTypes.Script) box.Child = Icons.Draw(Icons.Script, size * 0.5, Palette.Text, 1.9);
+        if (item.Type == ItemTypes.Script) box.Child = Icons.Draw(Icons.Script, size * 0.5, Brushes.White, 1.9);
         else
         {
             var first = item.Name.Length > 0 ? System.Globalization.StringInfo.GetNextTextElement(item.Name).ToUpperInvariant() : "?";
-            var t = Ui.Text(first, size * 0.4, Palette.Text, bold: true);
+            var t = Ui.Text(first, size * 0.4, Brushes.White, bold: true);
             t.HorizontalAlignment = HorizontalAlignment.Center;
             box.Child = t;
         }

@@ -7,7 +7,7 @@
 ![首页](docs/screenshot.png)
 ![设置](docs/settings.png)
 
-截图里的壁纸和条目都是示例。
+截图里的壁纸和条目都是示例。截图还是远山背景的样子，现在默认已经换成纸色。
 
 ## 功能
 
@@ -39,8 +39,9 @@
 - 把 ps1、bat、cmd、py、js 或一行命令做成图标，点一下在后台运行，看输出、停止、再运行
 - 收起窗口后跑完会弹通知
 
-**背景**
-- 设置里选任意图片，或用内置的远山（跟随时间变色，也可以固定一个时段），暗度可调
+**外观**
+- 默认是仿 Claude 的暖色纸面风格：米白底、白色卡片配细边、陶土色点缀，标题和数字用衬线体
+- 背景也可以换成内置的远山（跟随时间变色，也可以固定一个时段）或任意图片，暗度可调；换成图片后，图标名字自动改成白字加阴影
 
 ## 和 AI 一起做：你定方向，AI 执行
 
@@ -171,7 +172,7 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
     "windowWidth": 960, "windowHeight": 600,
     "iconSize": 56,
     "hideOnBlur": true,
-    "wallpaper": "",          // 图片路径，空则用内置远山
+    "wallpaper": "",          // 图片路径，空则用内置背景（scene：paper 纸色 / auto 远山随时间 / dawn / day / dusk / night）
     "scene": "auto",          // auto / dawn / day / dusk / night
     "sidebar": "auto",        // 分区栏：auto 靠近左边才显示 / always 一直显示
     "showAnniversary": true, "showTodo": true,

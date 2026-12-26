@@ -38,8 +38,8 @@ public sealed class LauncherSettings
     /// <summary>壁纸上盖一层暗色，0 到 0.8，越大越暗，图标文字越清楚。</summary>
     public double WallpaperDim { get; set; } = 0.25;
 
-    /// <summary>没选图片时内置远山的时段：auto（跟随时间）/ dawn / day / dusk / night。</summary>
-    public string Scene { get; set; } = "auto";
+    /// <summary>没选图片时的内置背景：paper（纸色，仿 Claude）/ auto（远山，跟随时间）/ dawn / day / dusk / night。</summary>
+    public string Scene { get; set; } = "paper";
 
     /// <summary>分区栏：auto（鼠标移到左边才显示）/ always</summary>
     public string Sidebar { get; set; } = "auto";

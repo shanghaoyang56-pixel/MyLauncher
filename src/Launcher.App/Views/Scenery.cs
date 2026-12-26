@@ -1,6 +1,6 @@
 namespace Launcher.App.Views;
 
-/// <summary>内置背景：矢量远山，配色随时段变化。几条折线直接画，不占图片内存。</summary>
+/// <summary>内置背景：默认是纸色（仿 Claude）；也可以选矢量远山，配色随时段变化。几条折线直接画，不占图片内存。</summary>
 public sealed class Scenery : FrameworkElement
 {
     private const double W = 1600, H = 1000;
@@ -28,6 +28,23 @@ public sealed class Scenery : FrameworkElement
         _ => ["#2C6A94", "#5D9DBD", "#C3DDE0", "#F6F3DC", "#7FADBD", "#518A9F", "#2F6478", "#1A4153"],
     };
 
+    private static readonly Brush PaperBase = Palette.Brush("#F5F4EE");
+    private static readonly Brush PaperGlow = Frozen(new RadialGradientBrush(Color.FromArgb(120, 0xFB, 0xF0, 0xE6), Color.FromArgb(0, 0xFB, 0xF0, 0xE6)));
+    private static readonly Brush PaperShade = Frozen(new RadialGradientBrush(Color.FromArgb(60, 0xE9, 0xE4, 0xD6), Color.FromArgb(0, 0xE9, 0xE4, 0xD6)));
+
+    private static Brush Frozen(Brush b) { b.Freeze(); return b; }
+
+    /// <summary>纸色背景：米白底，右上一团暖光，左下略深一点，看着像纸而不是一整块平涂。</summary>
+    private static void DrawPaper(DrawingContext dc, Rect area)
+    {
+        double w = area.Width, h = area.Height;
+        dc.PushClip(new RectangleGeometry(area));
+        dc.DrawRectangle(PaperBase, null, area);
+        dc.DrawEllipse(PaperGlow, null, new Point(area.X + w * 0.82, area.Y + h * 0.05), w * 0.6, h * 0.7);
+        dc.DrawEllipse(PaperShade, null, new Point(area.X + w * 0.1, area.Y + h * 1.0), w * 0.55, h * 0.55);
+        dc.Pop();
+    }
+
     public static string PhaseAt(DateTime now) => now.Hour switch
     {
         >= 5 and < 8 => "dawn",
@@ -50,6 +67,7 @@ public sealed class Scenery : FrameworkElement
 
     public static void Draw(DrawingContext dc, Rect area, string phase)
     {
+        if (phase == "paper") { DrawPaper(dc, area); return; }
         double w = area.Width, h = area.Height;
         var c = ColorsFor(phase).Select(s => (Color)ColorConverter.ConvertFromString(s)).ToArray();
 

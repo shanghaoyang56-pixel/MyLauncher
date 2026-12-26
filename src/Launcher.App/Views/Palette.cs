@@ -3,35 +3,41 @@ namespace Launcher.App.Views;
 /// <summary>全部颜色和字体。都是冻结的共享对象，整个程序只有一份。</summary>
 public static class Palette
 {
-    public static readonly Brush Glass = Brush("#80181A1E");        // 壁纸上的面板：偏深，白字在任何图片上都看得清
-    public static readonly Brush Tint = Brush("#66202024");         // 毛玻璃上盖的深色
-    public static readonly Brush GlassEdge = Brush("#26FFFFFF");        // 夜晚背景很暗，靠这道边把面板分出来
-    public static readonly Brush GlassHover = Brush("#24FFFFFF");
-    public static readonly Brush GlassInput = Brush("#1FFFFFFF");
-    public static readonly Brush Text = Brush("#FFFFFF");
-    public static readonly Brush TextDim = Brush("#C7FFFFFF");
-    public static readonly Brush Active = Brush("#F0FFFFFF");
-    public static readonly Brush Ink = Brush("#1D1D1F");
-    public static readonly Brush InkDim = Brush("#6E6E73");
-    public static readonly Brush Line = Brush("#1F3C3C43");
+    // 仿 Claude 的暖色纸面风格：米白底、白色卡片、细暖灰边、陶土色点缀
+    public static readonly Brush Glass = Brush("#FFFFFF");            // 卡片里的输入框底
+    public static readonly Brush Tint = Brush("#F7FFFFFF");           // 卡片：几乎不透明的白，背景只透出一点点
+    public static readonly Brush GlassEdge = Brush("#E6E2D6");        // 卡片的细边
+    public static readonly Brush GlassHover = Brush("#0F4A3F2A");     // 悬停：很淡的暖灰
+    public static readonly Brush GlassInput = Brush("#F3F1EA");
+    public static readonly Brush Text = Brush("#1F1E1C");
+    public static readonly Brush TextDim = Brush("#7A776F");
+    public static readonly Brush Active = Brush("#F5E9E2");           // 选中的分区：淡陶土色底
+    public static readonly Brush Ink = Brush("#1F1E1C");
+    public static readonly Brush InkDim = Brush("#7A776F");
+    public static readonly Brush Line = Brush("#E8E4D9");
     public static readonly Brush Paper = Brush("#FFFFFF");
-    public static readonly Brush Nav = Brush("#ECECF1");
-    public static readonly Brush PaperHover = Brush("#0F3C3C43");
-    public static readonly Brush SearchTint = Brush("#59303034");
-    public static readonly Brush PopupTint = Brush("#D9242428");    // 浮在图标上面，要更不透明
-    public static readonly Brush Group = Brush("#F5F5F7");          // 设置窗口的底，白色分组浮在上面
-    public static readonly Brush Fill = Brush("#14787880");         // 输入框、灰色按钮
-    public static readonly Brush FillHover = Brush("#24787880");
-    public static readonly Brush Accent = Brush("#007AFF");
-    public static readonly Brush AccentHover = Brush("#2B90FF");
-    public static readonly Brush AccentSoft = Brush("#1A007AFF");
-    public static readonly Brush Danger = Brush("#FF3B30");
-    public static readonly Brush Late = Brush("#FF9F94");           // 深色底上的逾期
-    public static readonly Brush[] Priority = [Brush("#BFFFFFFF"), Brush("#64B5FF"), Brush("#FFB340"), Brush("#FF6961")];
-    public static readonly Brush[] PriorityOnPaper = [Brush("#8E8E93"), Brush("#007AFF"), Brush("#FF9500"), Brush("#FF3B30")];
+    public static readonly Brush Nav = Brush("#F3F1EA");
+    public static readonly Brush PaperHover = Brush("#0F4A3F2A");
+    public static readonly Brush SearchTint = Brush("#FFFFFF");
+    public static readonly Brush PopupTint = Brush("#FFFFFF");
+    public static readonly Brush Group = Brush("#F5F4EE");            // 设置窗口的底，白色分组浮在上面
+    public static readonly Brush Fill = Brush("#F0EEE6");             // 输入框、灰色按钮
+    public static readonly Brush FillHover = Brush("#E8E5DB");
+    public static readonly Brush Accent = Brush("#C96442");           // 陶土色
+    public static readonly Brush AccentHover = Brush("#B5583A");
+    public static readonly Brush AccentSoft = Brush("#1AC96442");
+    public static readonly Brush Danger = Brush("#C0453A");
+    public static readonly Brush Late = Brush("#C0453A");             // 逾期
+    public static readonly Brush OnDark = Brush("#FAF9F5");           // 深色提示条上的字
+    public static readonly Brush LateOnDark = Brush("#F2A493");
+    public static readonly Brush Background = Brush("#F5F4EE");       // 窗口底色
+    public static readonly Brush[] Priority = [Brush("#B3AFA5"), Brush("#5E82B5"), Brush("#C98A2E"), Brush("#C9473A")];
+    public static readonly Brush[] PriorityOnPaper = Priority;
 
+    // 英文和数字用衬线体（Georgia），中文落到雅黑上
     public static readonly FontFamily Ui = new("Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI");
-    public static readonly FontFamily Digits = new("Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI");
+    public static readonly FontFamily Serif = new("Georgia, Cambria, Microsoft YaHei UI");
+    public static readonly FontFamily Digits = Serif;
     public static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Microsoft YaHei UI");
 
     public static SolidColorBrush Brush(string hex)
@@ -41,11 +47,11 @@ public static class Palette
         return b;
     }
 
-    // 没有图标的条目按名字固定分到一组颜色。压低了饱和度，一整片放在一起也不抢壁纸
+    // 没有图标的条目按名字固定分到一组颜色：陶土、沙色、鼠尾草绿、石板蓝这类暖调，和纸色底放在一起不抢眼
     private static readonly Brush[] Tiles = new[]
     {
-        ("#6C8CC4", "#4A68A3"), ("#5FA39D", "#3E7F7B"), ("#7FA67A", "#5B8259"), ("#C9A460", "#A58040"), ("#CB8768", "#A8644A"),
-        ("#BF7389", "#9A526B"), ("#957AB5", "#725896"), ("#7C8EA3", "#596B81"), ("#7480C0", "#525C9E"), ("#6BA0BD", "#467C9B"),
+        ("#D9876A", "#C46B4F"), ("#CFA765", "#B38B47"), ("#93AB82", "#748F63"), ("#7F97B2", "#617A96"), ("#B48DB0", "#957094"),
+        ("#72A6A2", "#548985"), ("#CC8D8A", "#AF6F6C"), ("#A0957F", "#817662"), ("#8E92C6", "#7074A8"), ("#BE9064", "#A0754B"),
     }.Select(p =>
     {
         Color C(string hex) => (Color)ColorConverter.ConvertFromString(hex);

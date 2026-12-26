@@ -5,7 +5,7 @@ public static class DefaultConfig
 {
     public const string Json = """
 {
-  "version": 3,
+  "version": 4,
   "settings": {
     "theme": "system",
     "columns": 8,

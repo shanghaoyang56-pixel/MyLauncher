@@ -27,7 +27,7 @@ public partial class MainWindow
         if (_todayList is null)
         {
             _todayCount = Ui.Text("", 12, Palette.TextDim);
-            var head = Ui.Button("RowButton", new DockPanel { Children = { _todayCount.Dock(Dock.Right), Ui.Text("待办", 14, Palette.Priority[2], bold: true) } }, GoToTasks, "打开任务页");
+            var head = Ui.Button("RowButton", new DockPanel { Children = { _todayCount.Dock(Dock.Right), Ui.Text("待办", 14, Palette.Text, bold: true) } }, GoToTasks, "打开任务页");
             head.Padding = new Thickness(7, 2, 7, 2);
             _todayList = new StackPanel();
             var input = QuickInput("记一条，回车保存");
@@ -189,8 +189,8 @@ public partial class MainWindow
         var check = new CheckBox
         {
             Style = Ui.Style("TaskCheck"), IsChecked = t.IsDone, VerticalAlignment = VerticalAlignment.Top,
-            BorderBrush = Palette.Priority[t.Priority], Foreground = t.IsDone ? Palette.Ink : Palette.Text,
-            Background = t.IsDone ? Palette.Active : Brushes.Transparent, ToolTip = t.IsDone ? "改回未完成" : "完成",
+            BorderBrush = t.IsDone ? Palette.Accent : Palette.Priority[t.Priority], Foreground = t.IsDone ? Brushes.White : Palette.TextDim,
+            Background = t.IsDone ? Palette.Accent : Brushes.Transparent, ToolTip = t.IsDone ? "改回未完成" : "完成",
         };
         System.Windows.Automation.AutomationProperties.SetName(check, t.Title);
         check.Click += (_, _) => SetDone(t, check.IsChecked == true);
