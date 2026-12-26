@@ -54,7 +54,9 @@ public partial class MainWindow
             if (_hub.Config.Settings.ShowAnniversary) Tiles.Children.Add(Widget(ref _anniversaryTile, _anniversary, "纪念日", 4, 2));
             if (_hub.Config.Settings.ShowTodo) Tiles.Children.Add(Widget(ref _todoTile, _todayCard, "待办", 3, 2));
         }
-        foreach (var item in ConfigService.ItemsForGroup(_hub.Config, _page)) Tiles.Children.Add(Tile(item));
+        var shown = ConfigService.ItemsForGroup(_hub.Config, _page);
+        foreach (var item in shown) Tiles.Children.Add(Tile(item));
+        if (_page == _hub.Config.Groups[0].Id && _hub.Config.Settings.ShowFrequent) AddFrequentTiles(shown);
 
         var add = new Border
         {
@@ -62,6 +64,30 @@ public partial class MainWindow
             BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), Child = Icons.Draw(Icons.Plus, 22, Palette.TextDim),
         };
         Tiles.Children.Add(TileButton(add, "添加", "添加网址、程序、文件夹或脚本", () => OpenItemSheet(null)));
+    }
+
+    /// <summary>
+    /// 首页摆好的图标后面，补上常用但没摆上来的（别的分区的条目、开始菜单里的程序），最多 6 个。
+    /// 这些图标不能拖动排序，右键可以放到首页，放上来以后就和其他图标一样了。
+    /// </summary>
+    private void AddFrequentTiles(IReadOnlyList<Item> shown)
+    {
+        var have = new HashSet<string>(shown.Select(i => i.Id), StringComparer.OrdinalIgnoreCase);
+        var startMenu = _hub.Config.Settings.IndexStartMenu ? _app.StartMenu.NotIn(_hub.Config) : [];
+        var added = 0;
+        foreach (var id in _hub.Usage.Frequent().Where(id => !have.Contains(id)).Take(20))
+        {
+            var item = _hub.FindItem(id) ?? startMenu.FirstOrDefault(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            if (item is null) continue;
+            var fromStartMenu = item.Id.StartsWith(LauncherHub.StartMenuPrefix, StringComparison.Ordinal);
+            var b = TileButton(IconFor(item, IconSize), item.Name, $"常用，打开过 {_hub.Usage.Count(id)} 次\n{item.Target}", () => Open(item));
+            b.Tag = item.Id;
+            b.ContextMenuOpening += (_, _) => b.ContextMenu = fromStartMenu ? StartMenuMenu(item) : ItemMenu(item);
+            b.ContextMenu = new ContextMenu();
+            b.Opacity = 0.92;
+            Tiles.Children.Add(b);
+            if (++added >= 6) break;
+        }
     }
 
     private Grid? _anniversaryTile, _todoTile;
@@ -216,7 +242,7 @@ public partial class MainWindow
     /// <summary>后台取到图标后，只换那一个格子。</summary>
     public void OnIconReady(string itemId)
     {
-        var item = _hub.FindItem(itemId);
+        var item = _hub.FindItem(itemId) ?? _app.StartMenu.Find(itemId);
         if (item is null) return;
         foreach (var b in Tiles.Children.OfType<Button>())
             if (b.Tag as string == itemId && b.Content is StackPanel p) { p.Children.RemoveAt(0); p.Children.Insert(0, IconFor(item, IconSize)); }
@@ -227,6 +253,7 @@ public partial class MainWindow
         if (item.Type == ItemTypes.Script)
         {
             OpenRunSheet(_hub.Scripts.Start(item));
+            _hub.Usage.Record(item.Id);
             return;
         }
         var r = _hub.Launch(item, admin);
@@ -293,18 +320,7 @@ public partial class MainWindow
         var engine = Engines.FirstOrDefault(e => e.Id == _hub.Config.Settings.SearchEngine, Engines[0]);
         EngineButton.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Icons.Draw(Icons.Search, 18, Palette.TextDim, 1.9), Icons.Draw(Icons.Chevron, 12, Palette.TextDim, 2.2).Margin(3) } };
         EngineButton.ToolTip = $"现在用{engine.Name}，点击切换";
-        SearchBox.Tag = "搜索，或用 + 开头记任务";
-    }
-
-    private static int Score(Item item, string q)
-    {
-        const StringComparison ic = StringComparison.OrdinalIgnoreCase;
-        if (item.Name.Equals(q, ic)) return 100;
-        if (item.Name.StartsWith(q, ic)) return 80;
-        if (item.Id.StartsWith(q, ic)) return 70;
-        if (item.Name.Contains(q, ic)) return 60;
-        if (item.Id.Contains(q, ic)) return 40;
-        return Uri.TryCreate(item.Target, UriKind.Absolute, out var u) && u.Scheme.StartsWith("http") && u.Host.Contains(q, ic) ? 40 : 0;
+        SearchBox.Tag = "搜索程序、文件、网页，+ 记任务，v 加空格看剪贴板";
     }
 
     private void RefreshResults()
@@ -330,8 +346,26 @@ public partial class MainWindow
             return;
         }
 
-        foreach (var item in _hub.Config.Items.Select(i => (i, s: Score(i, q))).Where(x => x.s > 0).OrderByDescending(x => x.s).Take(6).Select(x => x.i))
-            AddResult(IconFor(item, 28), item.Name, _hub.Config.Groups.FirstOrDefault(g => g.Id == item.Group)?.Name ?? "", ctrl => Open(item, ctrl && item.Type == ItemTypes.App));
+        var raw = SearchBox.Text.TrimStart();
+        if (raw.StartsWith("v ", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("jt ", StringComparison.OrdinalIgnoreCase))
+        {
+            ShowClips(raw[(raw.IndexOf(' ') + 1)..].Trim());
+            return;
+        }
+
+        if (Calculator.LooksLikeMath(q) && Calculator.TryEvaluate(q, out var value))
+        {
+            var answer = Calculator.Format(value);
+            AddResult(TextBadge("="), "= " + answer, "回车复制", _ => { CopyText(answer); ShowToast("已复制 " + answer); });
+        }
+
+        var extra = _hub.Config.Settings.IndexStartMenu ? _app.StartMenu.NotIn(_hub.Config) : null;
+        foreach (var item in _hub.Search(q, 7, extra))
+        {
+            var fromStartMenu = item.Id.StartsWith(LauncherHub.StartMenuPrefix, StringComparison.Ordinal);
+            var meta = fromStartMenu ? "开始菜单" : _hub.Config.Groups.FirstOrDefault(g => g.Id == item.Group)?.Name ?? "";
+            AddResult(IconFor(item, 28), item.Name, meta, ctrl => Open(item, ctrl && item.Type == ItemTypes.App), fromStartMenu ? StartMenuMenu(item) : null);
+        }
         foreach (var task in _hub.Tasks.Query("open", text: q).Take(3))
             AddResult(Badge(Icons.Tasks), task.Title, Meta(task), _ => { if (task.Plan is null) OpenTaskSheet(task); else OpenPlan(task.Id); });
         var url = SearchUrlBuilder.Build(q, _hub.Config.Settings.SearchEngine)!;
@@ -342,7 +376,77 @@ public partial class MainWindow
             var r = _hub.Launch(new Item { Id = "search", Name = "网页", Type = ItemTypes.Url, Target = url });
             if (r.Ok) _app.HidePanel(); else ShowToast(r.Message ?? "打不开浏览器", true);
         });
+        if (q.Length >= 2 && !isUrl && !Calculator.LooksLikeMath(q))
+            AddResult(Badge(Icons.Folder), FileSearch.Everything is null ? $"在此电脑里找文件“{q}”" : $"用 Everything 找文件“{q}”", "", _ =>
+            {
+                if (FileSearch.Open(q, out var error)) _app.HidePanel(); else ShowToast(error!, true);
+            });
         Select(0);
+    }
+
+    /// <summary>搜索框打 v 加空格：剪贴板历史。回车粘贴到呼出前的窗口，Ctrl+回车只复制。</summary>
+    private void ShowClips(string filter)
+    {
+        if (!_hub.Config.Settings.ClipboardHistory)
+        {
+            AddResult(Badge(Icons.Settings), "剪贴板历史没有打开，点这里去设置里打开", "", _ => OpenSettingsSheet(2));
+            Select(0);
+            return;
+        }
+        var clips = _hub.Clipboard.Search(filter, 12);
+        if (clips.Count == 0)
+            AddResult(Badge(Icons.Search), filter.Length == 0 ? "还没有记下复制过的文字，复制点什么再来看" : $"剪贴板历史里没有“{filter}”", "", _ => { });
+        foreach (var clip in clips)
+        {
+            var text = clip.Text;
+            var menu = new ContextMenu();
+            menu.Items.Add(Ui.MenuItem("粘贴", () => PasteClip(text, paste: true)));
+            menu.Items.Add(Ui.MenuItem("只复制", () => PasteClip(text, paste: false)));
+            menu.Items.Add(Ui.MenuItem("从历史里删掉", () => { _hub.Clipboard.Remove(text); RefreshResults(); }));
+            AddResult(Badge(Icons.Tasks), ClipboardHistory.Preview(text), Ago(clip.At), ctrl => PasteClip(text, paste: !ctrl), menu);
+        }
+        Select(0);
+    }
+
+    private void PasteClip(string text, bool paste)
+    {
+        if (!CopyText(text)) return;
+        SearchBox.Clear();
+        if (paste) { if (!_app.PasteToPrevious()) ShowToast("已复制，按 Ctrl+V 粘贴"); }
+        else ShowToast("已复制");
+    }
+
+    private bool CopyText(string text)
+    {
+        try { Clipboard.SetDataObject(text, copy: true); return true; }
+        catch (System.Runtime.InteropServices.ExternalException) { ShowToast("剪贴板被别的程序占着，再试一次", true); return false; }
+    }
+
+    private static string Ago(DateTime at)
+    {
+        var d = DateTime.Now - at;
+        return d.TotalMinutes < 1 ? "刚刚" : d.TotalHours < 1 ? $"{(int)d.TotalMinutes} 分钟前" : d.TotalDays < 1 ? $"{(int)d.TotalHours} 小时前" : at.ToString("M月d日");
+    }
+
+    /// <summary>开始菜单里的程序：右键可以放到首页，或者打开所在位置。</summary>
+    private ContextMenu StartMenuMenu(Item item)
+    {
+        var menu = new ContextMenu();
+        menu.Items.Add(Ui.MenuItem("打开", () => Open(item)));
+        menu.Items.Add(Ui.MenuItem("以管理员身份运行", () => Open(item, admin: true)));
+        var home = _hub.Config.Groups.FirstOrDefault();
+        if (home is not null)
+            menu.Items.Add(Ui.MenuItem($"放到{home.Name}", () => TryConfig(() =>
+            {
+                _hub.AddItem(item.Target!, item.Name, home.Id, ItemTypes.App);
+                SearchBox.Clear();
+            }, $"已把 {item.Name} 放到{home.Name}")));
+        menu.Items.Add(Ui.MenuItem("打开所在位置", () =>
+        {
+            var r = _hub.Launcher.OpenLocation(item);
+            if (r.Ok) _app.HidePanel(); else ShowToast(r.Message ?? "打不开", true);
+        }));
+        return menu;
     }
 
     private static FrameworkElement Badge(string icon) => new Border
@@ -350,7 +454,15 @@ public partial class MainWindow
         Width = 28, Height = 28, CornerRadius = new CornerRadius(7), Background = Palette.GlassHover, Child = Icons.Draw(icon, 16, Palette.Text, 2),
     };
 
-    private void AddResult(FrameworkElement icon, string text, string meta, Action<bool> run)
+    private static FrameworkElement TextBadge(string text)
+    {
+        var t = Ui.Text(text, 16, Palette.Accent);
+        t.HorizontalAlignment = HorizontalAlignment.Center;
+        t.VerticalAlignment = VerticalAlignment.Center;
+        return new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(7), Background = Palette.GlassHover, Child = t };
+    }
+
+    private void AddResult(FrameworkElement icon, string text, string meta, Action<bool> run, ContextMenu? menu = null)
     {
         var index = _resultActions.Count;
         _resultActions.Add(run);
@@ -361,6 +473,7 @@ public partial class MainWindow
         var box = new Border { Child = row, Padding = new Thickness(8, 5, 12, 5), CornerRadius = new CornerRadius(12), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         box.MouseEnter += (_, _) => Select(index);
         box.MouseLeftButtonUp += (_, _) => run(false);
+        if (menu is not null) box.ContextMenu = menu;
         ResultList.Children.Add(box);
     }
 

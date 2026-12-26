@@ -36,6 +36,9 @@ public partial class App : Application
     public LauncherHub Hub { get; private set; } = null!;
     public IconService IconFiles { get; private set; } = null!;
     public ApiServer Api { get; private set; } = null!;
+    public StartMenuIndex StartMenu { get; } = new();
+    private ClipboardWatcher? _clipboard;
+    private IntPtr _previous; // 呼出前在前台的窗口，剪贴板历史粘贴回这里
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -83,6 +86,8 @@ public partial class App : Application
         IconFiles.IconReady += id => OnUi(() => _window?.OnIconReady(id));
 
         _hotkeys = new HotkeyManager();
+        _clipboard = new ClipboardWatcher(text => Hub.Clipboard.Add(text, DateTime.Now));
+        Hub.ConfigChanged += () => OnUi(ApplyFeatures);
         _release = Timer(20, () => { _release.Stop(); ReleaseWindow(); });
         _reminders = Timer(20, Remind);
         _reminders.Start();
@@ -120,6 +125,8 @@ public partial class App : Application
         // 点托盘图标时窗口会先因为失去焦点收起，这一下应该算“收起”，不再弹出来
         if (page is null && _window is { IsVisible: false } && DateTime.UtcNow - _hiddenAt < TimeSpan.FromMilliseconds(250)) return;
         _release.Stop();
+        RememberPrevious();
+        if (Hub.Config.Settings.IndexStartMenu) StartMenu.RefreshIfStale();
         if (_window is null)
         {
             if (Resources.MergedDictionaries.Count == 0)
@@ -129,6 +136,42 @@ public partial class App : Application
             opened.Closing += (_, args) => { if (ReferenceEquals(_window, opened)) { args.Cancel = true; HidePanel(); } }; // Alt+F4 只是收起
         }
         _window.ShowPanel();
+    }
+
+    private void RememberPrevious()
+    {
+        var fg = NativeMethods.GetForegroundWindow();
+        NativeMethods.GetWindowThreadProcessId(fg, out var pid);
+        if (fg != IntPtr.Zero && pid != Environment.ProcessId) _previous = fg;
+    }
+
+    /// <summary>收起工作台，回到呼出前的窗口，按一下 Ctrl+V。前一个窗口没了就只复制。</summary>
+    public bool PasteToPrevious()
+    {
+        HidePanel();
+        if (_previous == IntPtr.Zero || !NativeMethods.IsWindow(_previous)) return false;
+        NativeMethods.SetForegroundWindow(_previous);
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            NativeMethods.keybd_event(NativeMethods.VK_CONTROL, 0, 0, UIntPtr.Zero);
+            NativeMethods.keybd_event(NativeMethods.VK_V, 0, 0, UIntPtr.Zero);
+            NativeMethods.keybd_event(NativeMethods.VK_V, 0, NativeMethods.KEYEVENTF_KEYUP, UIntPtr.Zero);
+            NativeMethods.keybd_event(NativeMethods.VK_CONTROL, 0, NativeMethods.KEYEVENTF_KEYUP, UIntPtr.Zero);
+        };
+        t.Start();
+        return true;
+    }
+
+    /// <summary>剪贴板历史开关、开始菜单收录，跟着设置变。</summary>
+    private void ApplyFeatures()
+    {
+        var s = Hub.Config.Settings;
+        if (_clipboard is not null) _clipboard.Enabled = s.ClipboardHistory;
+        if (!s.ClipboardHistory && Hub.Clipboard.Items.Count > 0) Hub.Clipboard.Clear(); // 关掉记录就把记下的也清掉
+        Hub.Clipboard.SetPersist(s.ClipboardHistory && s.KeepClipboardHistory);
+        if (s.IndexStartMenu) StartMenu.RefreshIfStale();
     }
 
     private void ShowTasks()
@@ -223,6 +266,7 @@ public partial class App : Application
 
         RegisterHotkey(result.Config.Settings.Hotkeys.TogglePanel, notify: isStartup || showSuccess);
         ApplyApi();
+        ApplyFeatures();
         if (result.Warnings.Count > 0) Balloon("配置里有几处要留意", string.Join("；", result.Warnings), isError: true, click: OpenConfigFile);
         else if (result.CreatedDefault || showSuccess || isStartup && _hotkey is not null)
             Balloon(showSuccess ? "配置已重新加载" : "MyLauncher 已在托盘运行", $"按 {_hotkey ?? "托盘图标"} 打开工作台。");
@@ -297,6 +341,7 @@ public partial class App : Application
         Api?.Dispose();
         Hub?.Scripts.StopAll();
         _hotkeys?.Dispose();
+        _clipboard?.Dispose();
         IconFiles?.Dispose();
         _tray?.Dispose();
         _showWait?.Unregister(null);

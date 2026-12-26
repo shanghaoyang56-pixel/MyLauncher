@@ -141,9 +141,9 @@ public sealed class ApiTools(LauncherHub hub)
                 var q = Str(args, "q");
                 var group = Str(args, "group");
                 var items = new JsonArray();
-                foreach (var i in hub.Config.Items)
-                    if ((string.IsNullOrEmpty(group) || i.Group.Equals(group, StringComparison.OrdinalIgnoreCase)) &&
-                        (string.IsNullOrEmpty(q) || i.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || i.Id.Contains(q, StringComparison.OrdinalIgnoreCase)))
+                var found = string.IsNullOrWhiteSpace(q) ? hub.Config.Items : hub.Search(q, 500); // q 也认拼音和首字母
+                foreach (var i in found)
+                    if (string.IsNullOrEmpty(group) || i.Group.Equals(group, StringComparison.OrdinalIgnoreCase))
                         items.Add((JsonNode)ItemJson(i));
                 var groups = new JsonArray();
                 foreach (var g in hub.Config.Groups) groups.Add((JsonNode)new JsonObject { ["id"] = g.Id, ["name"] = g.Name });

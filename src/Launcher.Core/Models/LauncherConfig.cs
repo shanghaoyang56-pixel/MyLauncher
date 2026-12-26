@@ -55,6 +55,18 @@ public sealed class LauncherSettings
     public bool ShowAnniversary { get; set; } = true;
     public bool ShowTodo { get; set; } = true;
 
+    /// <summary>首页在摆好的图标后面，补上打开过好几次但没摆上来的条目。</summary>
+    public bool ShowFrequent { get; set; } = true;
+
+    /// <summary>搜索时也找开始菜单里的程序（不用手动添加）。</summary>
+    public bool IndexStartMenu { get; set; } = true;
+
+    /// <summary>记录复制过的文字，搜索框里打 v 加空格查看。</summary>
+    public bool ClipboardHistory { get; set; } = true;
+
+    /// <summary>剪贴板历史写到 clipboard.json，重启后还在。默认只放内存。</summary>
+    public bool KeepClipboardHistory { get; set; }
+
     /// <summary>工作台小窗的宽和高（与 DPI 无关的像素，150% 缩放下实际占 1.5 倍屏幕像素）。</summary>
     public int WindowWidth { get; set; } = 960;
     public int WindowHeight { get; set; } = 600;

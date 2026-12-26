@@ -22,7 +22,17 @@
 - Alt+Q（可改）呼出和收起，Esc 或点到别处也会收起
 - 按分区放快捷方式：程序、文件夹、文件、网址，自动取真实图标；Ctrl+1 到 Ctrl+9 切换分区
 - 点“添加”，或把程序、文件夹、网址直接拖进窗口；右键可以编辑、放到首页、移到最前、删除（可撤销）
-- 直接打字就是搜索：快捷方式、任务、网页一起找；`+` 开头直接记任务
+- 直接打字就是搜索：快捷方式、开始菜单里的程序、任务、网页、本机文件一起找；`+` 开头直接记任务
+
+**搜索**
+- 名字可以打拼音或首字母，也能混着打：`wx`、`weixin` 找微信，`wyyyy`、`wangyiy` 找网易云音乐，`vsc` 找 Visual Studio Code；多音字每种读法都算
+- 开始菜单里的程序不用添加就能搜到（卸载程序之类跳过，配置里已有的不重复），右键可以放到首页；每 10 分钟重新扫一遍
+- 打开得多的排在前面，名字完全对上的还是第一；首页在摆好的图标后面补上最常用的几个（设置里可以关）
+- 算式直接出结果，回车复制：`1200*0.8`、`=10-3`、`1200×80%`、`(1+2)^3`；不带 `=` 时要有乘除、乘方、百分号或括号，日期不会被当成减法
+- 最后一行是找文件：装了 [Everything](https://www.voidtools.com/) 就交给它，没装就用资源管理器的搜索
+- **剪贴板历史**：打 `v` 加空格查看复制过的文字（后面可以接关键字筛选），回车粘贴到呼出前的窗口，Ctrl+回车只复制，右键删掉一条
+  - 最多 50 条，只记文字；默认只放在内存里，退出就没了，设置里可以改成重启后保留
+  - 密码管理器标了“别记录”的内容（KeePass、1Password、Bitwarden 等复制的密码）不记；关掉记录会把记下的清空
 
 **任务**（Ctrl+0）
 - 一句话录入：`明天15:00 交周报 #工作 @重要 !高 每周`
@@ -167,15 +177,18 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 
 ```jsonc
 {
-  "version": 3,
+  "version": 4,
   "settings": {
     "windowWidth": 960, "windowHeight": 600,
     "iconSize": 56,
     "hideOnBlur": true,
     "wallpaper": "",          // 图片路径，空则用内置背景（scene：paper 纸色 / auto 远山随时间 / dawn / day / dusk / night）
-    "scene": "auto",          // auto / dawn / day / dusk / night
+    "scene": "paper",         // paper / auto / dawn / day / dusk / night
     "sidebar": "auto",        // 分区栏：auto 靠近左边才显示 / always 一直显示
     "showAnniversary": true, "showTodo": true,
+    "showFrequent": true,     // 首页补上常用的条目
+    "indexStartMenu": true,   // 搜索开始菜单里的程序
+    "clipboardHistory": true, "keepClipboardHistory": false,
     "wallpaperDim": 0.25,     // 0 到 0.8
     "searchEngine": "bing",   // bing / baidu / google
     "hotkeys": { "togglePanel": "Alt+Q" },
@@ -198,6 +211,8 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 | 任务和计划 | `tasks.json` |
 | 加密后的 API 密钥 | `secrets\` |
 | 纪念日 | `widgets.json` |
+| 打开次数（排序用） | `usage.json` |
+| 剪贴板历史（只在打开“重启后保留”时） | `clipboard.json` |
 | 背景图、纪念日卡片图 | `wallpapers\` |
 | 图标缓存 | `cache\icons\` |
 
@@ -214,8 +229,12 @@ src/Launcher.Core/        不依赖界面，可单独测试
   Services/PlanService      协作计划：提示词、执行、只有用户能做的决定
   Services/ChatClient       调用起草计划的模型
   Services/ApiServer, ApiTools, MiniHttpServer   HTTP 和 MCP 接口
+  Services/SearchMatcher    拼音、首字母打分（汉字转拼音用 ToolGood.Words.Pinyin，MIT）
+  Services/UsageStore       打开次数
+  Services/StartMenuScanner, Calculator, ClipboardHistory
 src/Launcher.App/         WPF 界面
   App.xaml.cs               托盘、热键、提醒、窗口的创建和释放
+  Services/StartMenuIndex, ClipboardWatcher, FileSearch   开始菜单、剪贴板监听、Everything
   Views/MainWindow.*        主窗口，按图标、任务、面板拆分
   Views/Theme.xaml          控件样式；颜色和图标在 Palette.cs
 tests/                    单元测试：dotnet test MyLauncher.sln
@@ -223,5 +242,6 @@ tests/                    单元测试：dotnet test MyLauncher.sln
 
 ## 还没做的
 
-- 搜索支持拼音和首字母
+- 找文件的结果直接列在搜索框下面（现在是打开 Everything 或资源管理器的窗口）
+- 剪贴板历史记图片
 - 任务和 Obsidian 双向同步（现在可以让 AI 通过接口搬）

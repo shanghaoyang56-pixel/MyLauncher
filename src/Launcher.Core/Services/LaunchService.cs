@@ -66,7 +66,8 @@ public sealed class LaunchService(IProcessStarter starter)
                     UseShellExecute = true,
                     Arguments = Expand(item.Args) ?? "",
                 };
-                if (Path.IsPathRooted(target))
+                // 快捷方式自己带“起始位置”，不要用快捷方式所在的文件夹盖掉
+                if (Path.IsPathRooted(target) && Path.GetExtension(target).ToLowerInvariant() is not (".lnk" or ".url" or ".appref-ms"))
                     psi.WorkingDirectory = Path.GetDirectoryName(target) ?? "";
                 if (item.RunAsAdmin || forceAdmin)
                     psi.Verb = "runas";

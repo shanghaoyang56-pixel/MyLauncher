@@ -17,6 +17,8 @@ public sealed class LauncherHub
     public WidgetStore Widgets { get; }
     public LaunchService Launcher { get; }
     public PlanService Plans { get; }
+    public UsageStore Usage { get; }
+    public ClipboardHistory Clipboard { get; }
 
     public LauncherConfig Config => _config;
 
@@ -34,6 +36,8 @@ public sealed class LauncherHub
         Scripts = new ScriptRunner();
         Launcher = launcher ?? new LaunchService();
         Plans = new PlanService(this);
+        Usage = new UsageStore(configFile.DataDirectory, now);
+        Clipboard = new ClipboardHistory(configFile.DataDirectory);
     }
 
     // ---------- 配置 ----------
@@ -70,6 +74,11 @@ public sealed class LauncherHub
 
     // ---------- 条目 ----------
 
+    /// <summary>开始菜单里的程序不在配置里，id 用这个前缀加快捷方式路径。</summary>
+    public const string StartMenuPrefix = "sm:";
+
+    public static Item StartMenuItem(StartMenuEntry e) => new() { Id = StartMenuPrefix + e.Path, Name = e.Name, Type = ItemTypes.App, Target = e.Path };
+
     public Item? FindItem(string? id) =>
         id is null ? null : _config.Items.FirstOrDefault(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
@@ -104,7 +113,40 @@ public sealed class LauncherHub
         foreach (var g in c.Groups) g.PinnedItems?.RemoveAll(p => p.Equals(id, StringComparison.OrdinalIgnoreCase));
     });
 
-    public LaunchResult Launch(Item item, bool admin = false) => Launcher.Launch(item, admin);
+    /// <summary>打开条目，成功就记一次使用。只记配置里的条目和开始菜单里的程序，临时拼出来的（网页搜索这种）不记。</summary>
+    public LaunchResult Launch(Item item, bool admin = false)
+    {
+        var r = Launcher.Launch(item, admin);
+        if (r.Ok && (item.Id.StartsWith(StartMenuPrefix, StringComparison.Ordinal) || FindItem(item.Id) is not null)) Usage.Record(item.Id);
+        return r;
+    }
+
+    /// <summary>
+    /// 搜索条目：名字（含拼音、首字母）、id、网址的域名，再按用过的次数加分。
+    /// 界面和本机接口用同一套排序。extra 是配置以外的条目（开始菜单里的程序）。
+    /// </summary>
+    public IReadOnlyList<Item> Search(string query, int limit, IEnumerable<Item>? extra = null)
+    {
+        var q = query.Trim();
+        if (q.Length == 0) return [];
+        var items = extra is null ? _config.Items : _config.Items.Concat(extra);
+        return items.Select(i => (i, s: ScoreItem(i, q)))
+            .Where(x => x.s > 0)
+            .Select(x => (x.i, s: x.s + Usage.Boost(x.i.Id)))
+            .OrderByDescending(x => x.s).ThenBy(x => x.i.Name.Length)
+            .Take(limit).Select(x => x.i).ToList();
+    }
+
+    public static int ScoreItem(Item item, string q)
+    {
+        const StringComparison ic = StringComparison.OrdinalIgnoreCase;
+        var score = SearchMatcher.Score(item.Name, q);
+        if (item.Id.StartsWith(q, ic)) score = Math.Max(score, 70);
+        else if (item.Id.Contains(q, ic)) score = Math.Max(score, 40);
+        if (Uri.TryCreate(item.Target, UriKind.Absolute, out var u) && u.Scheme.StartsWith("http") && u.Host.Contains(q, ic))
+            score = Math.Max(score, 40);
+        return score;
+    }
 
     public void Notify(string title, string text) => NotifyRequested?.Invoke(title, text);
 }

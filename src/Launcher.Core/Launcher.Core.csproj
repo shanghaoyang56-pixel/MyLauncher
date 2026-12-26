@@ -5,4 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Launcher.Core</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- 汉字转拼音（MIT），用来按拼音和首字母搜索 -->
+    <PackageReference Include="ToolGood.Words.Pinyin" Version="3.1.0.4" />
+  </ItemGroup>
 </Project>
