@@ -928,7 +928,7 @@ public partial class MainWindow
             ("数据", Icons.Folder, "#007AFF",
             [
                 Ui.Group(null, null, Ui.Row("配置文件", config), Ui.Row("数据文件夹", folder)),
-                Ui.Group("内存明细", "窗口收起 20 秒后会释放界面占用的内存，“收起后”就是平时待在托盘里的数。", memoryRows.ToArray()),
+                Ui.Group("内存明细", "窗口收起 20 秒后释放界面占用的内存，再等 30 秒量一次“收起后”，就是平时待在托盘里的数。", memoryRows.ToArray()),
             ]),
         ];
         // “和 AI 一起做”收起时，起草计划的设置也不显示

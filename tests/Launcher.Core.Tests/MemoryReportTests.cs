@@ -31,5 +31,6 @@ public class MemoryReportTests
         var r = new MemoryReport { Now = S(40, 5) };
         Assert.Contains("还没量到", r.ToText());
         Assert.Equal("0.5 MB", MemoryReport.Mb(524288));
+        Assert.Equal("0.0 MB", MemoryReport.Mb(-1363148)); // 读数出错时不显示负数
     }
 }

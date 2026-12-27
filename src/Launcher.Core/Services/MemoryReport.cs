@@ -28,7 +28,9 @@ public sealed class MemoryReport
     public TimeSpan Uptime { get; init; }
     public string Runtime { get; init; } = "";
 
-    public static string Mb(long bytes) => (bytes / 1048576.0).ToString(bytes < 10 * 1048576L ? "0.0" : "0", CultureInfo.InvariantCulture) + " MB";
+    public static string Mb(long bytes) => MbOf(Math.Max(0, bytes));
+
+    private static string MbOf(long bytes) => (bytes / 1048576.0).ToString(bytes < 10 * 1048576L ? "0.0" : "0", CultureInfo.InvariantCulture) + " MB";
 
     /// <summary>界面上一行一行显示的：(名字, 数值)。</summary>
     public IReadOnlyList<(string Name, string Value)> Rows()
@@ -37,7 +39,7 @@ public sealed class MemoryReport
         if (Idle is { } idle)
             rows.Add(("收起后（常驻）", $"{Mb(idle.WorkingSet)}，程序自己用 {Mb(idle.Managed)}"));
         else
-            rows.Add(("收起后（常驻）", "还没量到，窗口收起 20 秒后会量一次"));
+            rows.Add(("收起后（常驻）", "还没量到，窗口收起后大约 50 秒会量一次"));
         rows.Add((WindowOpen ? "现在（窗口开着）" : "现在", $"{Mb(Now.WorkingSet)}，程序自己用 {Mb(Now.Managed)}"));
         rows.Add(("专用内存", Mb(Now.Private)));
         rows.Add(("条目", $"{Items} 个，开始菜单 {StartMenuItems} 个"));

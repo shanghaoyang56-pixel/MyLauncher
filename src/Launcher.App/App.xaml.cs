@@ -257,9 +257,18 @@ public partial class App : Application
             GC.WaitForPendingFinalizers();
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             NativeMethods.SetProcessWorkingSetSize(NativeMethods.GetCurrentProcess(), -1, -1);
-            IdleSample = Sample();
+            // 刚压完工作集那一刻的数偏小（页面马上会被换回来），等它稳定 30 秒再量，才是平时待在托盘里的占用
+            _idleProbe.Stop();
+            _idleProbe.Start();
         });
     }
+
+    private DispatcherTimer? _idleProbeTimer;
+    private DispatcherTimer _idleProbe => _idleProbeTimer ??= Timer(30, () =>
+    {
+        _idleProbeTimer!.Stop();
+        if (_window is null) IdleSample = Sample();
+    });
 
     // ---------- 内存明细 ----------
 
@@ -269,7 +278,11 @@ public partial class App : Application
     private static MemorySample Sample()
     {
         using var me = System.Diagnostics.Process.GetCurrentProcess();
-        return new MemorySample(DateTime.Now, me.WorkingSet64, me.PrivateMemorySize64, GC.GetTotalMemory(false), GC.GetGCMemoryInfo().TotalCommittedBytes);
+        var info = GC.GetGCMemoryInfo();
+        // 强制回收后 GetTotalMemory 偶尔会读出负数（运行时的计数还没对齐），这时改用上次回收记下的堆大小
+        var managed = GC.GetTotalMemory(false);
+        if (managed <= 0) managed = Math.Max(0, info.HeapSizeBytes - info.FragmentedBytes);
+        return new MemorySample(DateTime.Now, me.WorkingSet64, me.PrivateMemorySize64, managed, info.TotalCommittedBytes);
     }
 
     public MemoryReport MemoryNow()
