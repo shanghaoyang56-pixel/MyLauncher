@@ -930,7 +930,8 @@ public partial class MainWindow
             ]),
             ("数据", Icons.Folder, "#007AFF",
             [
-                Ui.Group(null, null, Ui.Row("配置文件", config), Ui.Row("数据文件夹", folder)),
+                Ui.Group(null, "出错时的详细记录在 error.log 里，遇到问题可以把它发给我。", Ui.Row("配置文件", config), Ui.Row("数据文件夹", folder),
+                    Ui.Row("出错记录", Ui.Button("PaperButton", "打开", _app.OpenErrorLog))),
                 Ui.Group("内存明细", _app.SeparateUi
                     ? $"托盘进程一直在后台；界面进程在窗口收起{KeepAliveText(s.UiKeepAliveSeconds)}退出，界面占的内存随它一起还给系统。"
                     : $"窗口收起{KeepAliveText(s.UiKeepAliveSeconds)}释放界面占用的内存，再等 30 秒量一次“收起后”，就是平时待在托盘里的数。", memoryRows.ToArray()),

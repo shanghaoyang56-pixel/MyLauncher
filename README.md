@@ -122,6 +122,11 @@
 ]
 ```
 
+## 出错了怎么办
+
+- 出错时托盘会弹通知，完整经过（出错的那一行代码）记在数据文件夹的 `error.log` 里（`%APPDATA%\MyLauncher\error.log`），点通知或者设置 → 数据 → 出错记录“打开”就能看到，发给我就能定位
+- 如果是窗口排版或绘制时出的错（以前会黑屏），窗口会先关掉，再按一次热键会重新建一个
+
 ## 编译和运行
 
 需要 Windows 10 / 11 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。

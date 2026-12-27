@@ -63,6 +63,9 @@ public partial class App : Application
         // 小窗几乎是静态画面，不用显卡渲染：省掉加载显卡驱动和显存缓冲的几十 MB
         RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
 
+        AppDomain.CurrentDomain.UnhandledException += (_, args) => { if (args.ExceptionObject is Exception ex) LogError(ex); };
+        TaskScheduler.UnobservedTaskException += (_, args) => { LogError(args.Exception); args.SetObserved(); };
+
         if (e.Args.Contains("--ui")) { StartUiProcess(); return; }
 
         // 单实例：已经在运行时，通知它呼出面板，然后自己退出
@@ -92,8 +95,8 @@ public partial class App : Application
         _tray.BalloonClicked += () => _onBalloon?.Invoke();
         DispatcherUnhandledException += (_, args) =>
         {
-            Balloon("MyLauncher 出错了", args.Exception.Message, isError: true);
             args.Handled = true;
+            OnError(args.Exception);
         };
 
         Hub = new LauncherHub(new ConfigService());
@@ -459,7 +462,7 @@ public partial class App : Application
                 return null;
             case "notify":
                 Balloon((string?)req["title"] ?? "", (string?)req["text"] ?? "", req["error"]?.GetValue<bool>() == true,
-                    page: (string?)req["page"], plan: (string?)req["plan"]);
+                    page: (string?)req["page"], plan: (string?)req["plan"], errorLog: req["errorLog"]?.GetValue<bool>() == true);
                 return null;
             case "tasks-changed":
                 if (Hub.Tasks.Refresh() is false) ScheduleReminders(); // 读到了新的会通过 Changed 重排提醒
@@ -502,8 +505,8 @@ public partial class App : Application
 
         DispatcherUnhandledException += (_, args) =>
         {
-            Balloon("MyLauncher 出错了", args.Exception.Message, isError: true);
             args.Handled = true;
+            OnError(args.Exception);
         };
         Hub = new LauncherHub(new ConfigService());
         IconFiles = new IconService(Hub.ConfigFile.DataDirectory);
@@ -677,15 +680,15 @@ public partial class App : Application
 
     // ---------- 通知 ----------
 
-    public void Balloon(string title, string text, bool isError = false, Action? click = null, string? page = null, string? plan = null)
+    public void Balloon(string title, string text, bool isError = false, Action? click = null, string? page = null, string? plan = null, bool errorLog = false)
     {
         if (_role == Role.Ui)
         {
             // 通知从托盘弹，点一下由托盘进程把界面叫回来
-            ProcessLink.Post(ProcessLink.TrayPipe, new JsonObject { ["op"] = "notify", ["title"] = title, ["text"] = text, ["error"] = isError, ["page"] = page, ["plan"] = plan });
+            ProcessLink.Post(ProcessLink.TrayPipe, new JsonObject { ["op"] = "notify", ["title"] = title, ["text"] = text, ["error"] = isError, ["page"] = page, ["plan"] = plan, ["errorLog"] = errorLog });
             return;
         }
-        _onBalloon = click ?? (plan is not null ? () => ShowPlan(plan) : page == "tasks" ? ShowTasks : () => ShowPanel());
+        _onBalloon = click ?? (errorLog ? OpenErrorLog : plan is not null ? () => ShowPlan(plan) : page == "tasks" ? ShowTasks : () => ShowPanel());
         _tray?.ShowBalloon(title, text, isError);
     }
 
@@ -827,6 +830,57 @@ public partial class App : Application
     }
 
     public void OpenDataFolder() => ShellOpen(Hub.ConfigFile.DataDirectory);
+
+    // ---------- 出错 ----------
+
+    private string ErrorLogPath => Path.Combine(Hub?.ConfigFile.DataDirectory
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MyLauncher"), "error.log");
+
+    public void OpenErrorLog()
+    {
+        if (File.Exists(ErrorLogPath) && ShellOpen(ErrorLogPath)) return;
+        try { Process.Start(new ProcessStartInfo("notepad.exe", $"\"{ErrorLogPath}\"") { UseShellExecute = true })?.Dispose(); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { OpenDataFolder(); }
+    }
+
+    /// <summary>把出错的完整经过（哪一行代码）记到数据文件夹的 error.log，超过 200 KB 只留后一半。</summary>
+    private void LogError(Exception ex)
+    {
+        try
+        {
+            var path = ErrorLogPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (File.Exists(path) && new FileInfo(path).Length > 200_000)
+            {
+                var old = File.ReadAllText(path);
+                File.WriteAllText(path, old[(old.Length / 2)..]);
+            }
+            var version = typeof(App).Assembly.GetName().Version?.ToString(3);
+            File.AppendAllText(path, $"===== {DateTime.Now:yyyy-MM-dd HH:mm:ss}  {(_role == Role.Ui ? "界面进程" : _role == Role.Tray ? "托盘进程" : "单进程")}  MyLauncher {version}  {Environment.OSVersion.VersionString}\n{ex}\n\n");
+        }
+        catch (Exception logError) when (logError is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// 界面线程上没接住的错误。记下来、弹通知；如果是排版或绘制时出的错，窗口会画不出来（黑屏），
+    /// 这时把窗口扔掉，下次按热键重新建一个干净的。
+    /// </summary>
+    private void OnError(Exception ex)
+    {
+        LogError(ex);
+        var trace = ex.ToString();
+        var broken = trace.Contains("ContextLayoutManager") || trace.Contains("UIElement.Measure") || trace.Contains("UIElement.Arrange")
+                     || trace.Contains("OnRender") || trace.Contains("MediaContext.RenderMessageHandler");
+        var tail = broken && _window is not null ? "窗口先关掉了，再按一次热键会重新打开。" : "";
+        Balloon("MyLauncher 出错了", $"{ex.Message}{(tail.Length > 0 ? "\n" + tail : "")}\n点这里看 error.log（数据文件夹里），可以发给我。", isError: true, errorLog: true);
+        if (!broken || _window is not { } w) return;
+        _window = null;
+        Dispatcher.BeginInvoke(() =>
+        {
+            try { w.Hide(); w.Close(); } catch (InvalidOperationException) { }
+            if (_role == Role.Ui) ExitUiProcess();
+        });
+    }
 
     private static bool ShellOpen(string path)
     {

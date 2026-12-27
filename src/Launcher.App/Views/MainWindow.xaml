@@ -8,7 +8,7 @@
     <Grid x:Name="Root">
         <v:Scenery x:Name="Scene" />
         <Image x:Name="Wallpaper" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-        <Rectangle x:Name="Dim" Fill="Black" IsHitTestVisible="False" />
+        <Rectangle x:Name="Dim" Fill="Black" Opacity="0" IsHitTestVisible="False" /><!-- 先是 0：万一初始化中途出错，也不会盖一层黑 -->
 
         <!-- 中间一列：问候和搜索框，下面是网格（或任务页） -->
         <Grid x:Name="Column" Margin="56,0">

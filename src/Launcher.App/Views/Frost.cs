@@ -51,7 +51,10 @@ public sealed class Frost : Border
     private void Follow(object? sender, EventArgs e)
     {
         if (!IsVisible || Window.GetWindow(this) is not { } w || !w.IsAncestorOf(this)) return;
-        var at = TransformToAncestor(w).Transform(default);
+        Point at;
+        // 排版中途（比如卡片刚从一个格子挪到另一个格子）可能暂时找不到上级，这一下先跳过，下次排版再算
+        try { at = TransformToAncestor(w).Transform(default); }
+        catch (InvalidOperationException) { return; }
         if (at == _at) return;
         _at = at;
         InvalidateVisual();
