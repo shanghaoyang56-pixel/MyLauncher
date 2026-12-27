@@ -14,6 +14,8 @@ namespace Launcher.Core.Services;
 [JsonSerializable(typeof(System.Text.Json.Nodes.JsonNode))]
 [JsonSerializable(typeof(Dictionary<string, UsageStore.Entry>))]
 [JsonSerializable(typeof(DayPlan))]
+[JsonSerializable(typeof(WritingDoc))]
+[JsonSerializable(typeof(StyleCard))]
 public sealed partial class LauncherJson : JsonSerializerContext
 {
     /// <summary>写文件用：中文不转成 \uXXXX，方便直接打开看。</summary>

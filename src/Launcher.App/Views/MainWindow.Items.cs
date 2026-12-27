@@ -450,6 +450,15 @@ public partial class MainWindow
             foreach (var prompt in _hub.Config.Items.Where(i => i.Type == ItemTypes.AiPrompt))
                 if (AskLinks.SiteFor(prompt, sites) is { } site)
                     AddResult(Badge(Icons.ForGroup("ai")), prompt.Name, site.Name, ctrl => Ask(site, AskLinks.Fill(prompt.Prompt, question), ctrl));
+        // 选中的是一段文字：可以送进写作台，请几个 AI 审稿
+        if (question.Length >= 20)
+            AddResult(Badge(Icons.Write), "送进写作台，请 AI 审稿", "写作台", _ =>
+            {
+                var text = question;
+                _askText = _askPreview = null;
+                SearchBox.Clear();
+                _app.OpenWriting(null, text);
+            });
         foreach (var site in sites.Take(8))
         {
             var target = AskLinks.For(site, question);

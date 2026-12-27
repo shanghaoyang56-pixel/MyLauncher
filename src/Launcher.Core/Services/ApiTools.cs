@@ -71,6 +71,14 @@ public sealed class ApiTools(LauncherHub hub)
             """{"type":"object","properties":{"date":{"type":"string"},"id":{"type":"string"}},"required":["id"]}"""),
         new("set_day_plan_note", "写便利贴下面的备注（覆盖原来的）。适合写今天的重点、给用户的提醒。",
             """{"type":"object","properties":{"date":{"type":"string"},"note":{"type":"string"}},"required":["note"]}"""),
+        new("list_writing", "列出写作台里的文稿：id、标题、阶段（understand 对齐理解 / draft 起稿 / review 审稿 / done 写完了）、还有几条意见等用户决定。",
+            """{"type":"object","properties":{}}""", true),
+        new("get_writing", "看写作台里的一篇文稿：作者写的问题和验收标准、AI 的复述和追问、正文、审稿意见和作者的决定、作者认可的写法（风格卡）。",
+            """{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}""", true),
+        new("submit_understanding", "以写作搭档的身份交一份复述和追问：用你自己的话复述这一段要写什么，再从不同角度追问作者（最多 5 个）。作者确认理解对了才能起稿，确认只能由作者在界面上做。",
+            """{"type":"object","properties":{"id":{"type":"string"},"understanding":{"type":"string"},"questions":{"type":"array","items":{"type":"string"}}},"required":["id","understanding"]}"""),
+        new("add_review_comments", "以审稿人的身份给一篇文稿提意见。意见会排在作者面前，由作者逐条决定采纳不采纳；你不能直接改正文。quote 请逐字引用正文里有问题的句子。",
+            """{"type":"object","properties":{"id":{"type":"string"},"reviewer":{"type":"string","description":"你的名字，比如 Claude Code"},"comments":{"type":"array","items":{"type":"object","properties":{"quote":{"type":"string"},"problem":{"type":"string"},"suggestion":{"type":"string"},"severity":{"type":"string","enum":["high","medium","low"]}},"required":["problem"]}}},"required":["id","comments"]}"""),
         new("notify", "在用户的 Windows 桌面弹一条通知。",
             """{"type":"object","properties":{"title":{"type":"string"},"text":{"type":"string"}},"required":["text"]}"""),
     ];
@@ -265,6 +273,36 @@ public sealed class ApiTools(LauncherHub hub)
                 return PlanJson(hub.Daily.Change(Day(args), true, p => p.Note = note));
             }
 
+            case "list_writing":
+                return new JsonObject
+                {
+                    ["docs"] = new JsonArray(hub.Writing.List().Select(d => (JsonNode?)new JsonObject
+                    {
+                        ["id"] = d.Id, ["title"] = d.Title, ["stage"] = d.Stage, ["pendingComments"] = d.PendingComments,
+                        ["understandingConfirmed"] = d.UnderstandingConfirmed, ["updated"] = d.Updated.ToString("yyyy-MM-dd HH:mm"),
+                    }).ToArray()),
+                };
+
+            case "get_writing":
+                return WritingJson(NeedDoc(args));
+
+            case "submit_understanding":
+            {
+                var d = NeedDoc(args);
+                var qs = (args["questions"] as JsonArray ?? []).Select(q => q?.ToString() ?? "");
+                var after = Guard(() => hub.Writing.SubmitUnderstanding(d.Id, Need(args, "understanding"), qs));
+                return Ok("已交给作者，等他确认理解或者回答追问");
+            }
+
+            case "add_review_comments":
+            {
+                var d = NeedDoc(args);
+                if (args["comments"] is not JsonArray array) throw new ApiException(400, "comments 要是数组");
+                var reviewer = Str(args, "reviewer") is { Length: > 0 } r ? r : "AI 审稿人";
+                var after = Guard(() => hub.Writing.AddComments(d.Id, reviewer, WritingPrompts.ReadComments(array)));
+                return Ok($"已交给作者，现在有 {after.PendingComments} 条意见等他决定");
+            }
+
             case "get_run":
                 return RunJson(hub.Scripts.Get(Need(args, "id")) ?? throw new ApiException(404, "没有这次运行，可能已经被清理"));
 
@@ -275,6 +313,31 @@ public sealed class ApiTools(LauncherHub hub)
             default: throw new ApiException(404, $"没有这个工具：{name}");
         }
     }
+
+    private WritingDoc NeedDoc(JsonObject args) =>
+        hub.Writing.Get(Need(args, "id")) ?? throw new ApiException(404, "写作台里没有这篇文稿，用 list_writing 看看有哪些");
+
+    private static WritingDoc Guard(Func<WritingDoc> f)
+    {
+        try { return f(); }
+        catch (InvalidOperationException ex) { throw new ApiException(409, ex.Message); }
+    }
+
+    private JsonObject WritingJson(WritingDoc d) => new()
+    {
+        ["id"] = d.Id, ["title"] = d.Title, ["stage"] = d.Stage,
+        ["purpose"] = d.Purpose, ["criteria"] = d.Criteria, ["material"] = d.Material,
+        ["understanding"] = d.Understanding, ["understandingConfirmed"] = d.UnderstandingConfirmed,
+        ["questions"] = new JsonArray(d.Questions.Select(q => (JsonNode?)new JsonObject { ["text"] = q.Text, ["answer"] = q.Answer }).ToArray()),
+        ["draft"] = d.Draft,
+        ["comments"] = new JsonArray(d.Comments.Select(c => (JsonNode?)new JsonObject
+        {
+            ["round"] = c.Round, ["reviewer"] = c.Reviewer, ["quote"] = c.Quote, ["problem"] = c.Problem, ["suggestion"] = c.Suggestion,
+            ["severity"] = c.Severity, ["decision"] = c.Decision ?? "pending", ["note"] = c.Note, ["applied"] = c.Applied,
+        }).ToArray()),
+        ["style"] = new JsonArray(hub.Writing.Style().Rules.Select(r => (JsonNode?)JsonValue.Create(r.Text)).ToArray()),
+        ["note"] = "确认理解、采纳意见、改正文、改风格卡都只有作者能在界面上做；你可以交复述和追问（submit_understanding），或者当审稿人提意见（add_review_comments）。",
+    };
 
     private JsonObject Summary()
     {

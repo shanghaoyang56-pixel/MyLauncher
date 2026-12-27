@@ -151,6 +151,10 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
             "PATCH api/plan-items/{id}" => "update_day_plan_item",
             "DELETE api/plan-items/{id}" => "remove_day_plan_item",
             "PUT api/plan-note" => "set_day_plan_note",
+            "GET api/writing" => "list_writing",
+            "GET api/writing/{id}" => "get_writing",
+            "POST api/writing/{id}/understanding" => "submit_understanding",
+            "POST api/writing/{id}/comments" => "add_review_comments",
             _ => throw new ApiException(404, $"没有这个接口：{r.Method} {path}，看 GET /api"),
         };
         return tool is null ? Index() : await _tools.CallAsync(tool, args).ConfigureAwait(false);
@@ -167,7 +171,9 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
             "GET /api/items?q=", "POST /api/items {url,name,group}", "POST /api/items/{id}/launch",
             "POST /api/items/{id}/run?wait=20", "GET /api/runs/{id}", "POST /api/notify {title,text}",
             "GET /api/plan?date=今天", "PUT /api/plan {date,items:[{id,text,start,end,done,taskId}],note}", "POST /api/plan-items {date,text,start,end,taskId}",
-            "PATCH /api/plan-items/{id} {date,text,start,end,done}", "DELETE /api/plan-items/{id}?date=", "PUT /api/plan-note {date,note}"),
+            "PATCH /api/plan-items/{id} {date,text,start,end,done}", "DELETE /api/plan-items/{id}?date=", "PUT /api/plan-note {date,note}",
+            "GET /api/writing", "GET /api/writing/{id}", "POST /api/writing/{id}/understanding {understanding,questions}",
+            "POST /api/writing/{id}/comments {reviewer,comments:[{quote,problem,suggestion,severity}]}"),
     };
 
     // ---------- MCP（Streamable HTTP，无会话） ----------

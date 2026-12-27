@@ -20,6 +20,8 @@ public sealed class LauncherHub
     public UsageStore Usage { get; }
     /// <summary>每日计划，桌面便利贴上显示的内容。</summary>
     public DailyPlans Daily { get; }
+    /// <summary>写作台：和 AI 一起写，每一步由用户点头。</summary>
+    public WritingDesk Writing { get; }
 
     public LauncherConfig Config => _config;
 
@@ -39,6 +41,7 @@ public sealed class LauncherHub
         Plans = new PlanService(this);
         Usage = new UsageStore(configFile.DataDirectory, now);
         Daily = new DailyPlans(configFile.DataDirectory, now);
+        Writing = new WritingDesk(this, configFile.DataDirectory, now);
     }
 
     // ---------- 每日计划 ----------

@@ -89,6 +89,29 @@
 - 搜索结果下面有一行按键提示，打 + 记任务、? 问 AI 时提示会跟着变
 - 背景也可以换成内置的远山（跟随时间变色，也可以固定一个时段）或任意图片，暗度可调；换成图片后，图标名字自动改成白字加阴影
 
+## 写作台：和 AI 一起写，方向盘在你手里
+
+![写作台](docs/writing.png)
+
+*照写作台的布局画的示意图，不是程序截图。*
+
+工作台左边栏的笔形图标、托盘菜单“打开写作台”都能打开；在别的软件里选中一段文字按 Alt+W，选“送进写作台，请 AI 审稿”，这段就直接进审稿。
+
+照“AI 当同事，不当代笔”的思路，分五步，每一步都由你点头才往下走：
+
+1. **对齐理解**：这一段要解决什么问题、写成什么样算合格（验收标准），由你自己写，这两项不能粘贴，只有自己打出来，才能确认是你想清楚的。AI 用自己的话复述一遍，再从几个角度追问你；你回答完可以让它再复述，直到你点“它理解对了，开始写”。没确认之前，AI 不能起稿。
+2. **起稿**：执笔的 AI 照确认过的理解和你的风格卡起草，需要数据和引用的地方标【待补】，不编造。你可以直接改，也可以自己先写几句让它接着写。
+3. **审稿**：勾上几个审稿人一起审，每个人从不同角度看：严格的审稿人、第一次读的读者、对照验收标准检查。接口和命令行 AI 同时自动跑，网页 AI 复制提示词过去、把回答粘贴回来。
+4. **逐条采纳**：每条意见引用了原句（点一下在正文里选中），你点采纳或不采纳，可以补一句怎么改或不采纳的理由。点“按采纳的 N 条修改”，AI 只改这几条涉及的句子，改完给你看对比：删掉的划线、新加的标色，不满意一键退回。没采纳的意见下一轮不会再提。
+5. **沉淀**：采纳的意见可以“存进风格卡”，改写成一条以后都适用的写法；看到写得好的论文段落，粘贴进来让 AI 总结写法，你挑认可的存。风格卡每次起稿、审稿、修改都会带上。30 天没确认过的写法会列出来让你复盘：还要，还是删掉。
+
+**其他**
+- **执笔的 AI**：右上角选。设置里填的接口（默认 DeepSeek）自动运行；Claude Code、Codex 在后台只读运行，不会改文件；网页 AI 复制粘贴
+- **停一下**：连续写 45 分钟（设置里可以改或关掉）会请你站起来走一走，回来前用一句话写下现在写到哪、为什么这样写，下次打开会显示在正文上方
+- **今日计划**：新建时可以放进今天的计划，便利贴上能看到，右键“在写作台打开”；点“写完了”，任务和计划里那一条一起勾上
+- **Markdown**：正文同时存成 Markdown，默认在“文档\写作台”，可以换成 Obsidian 库里的文件夹。在 Obsidian 里改了，回到写作台会用改过的版本（原来的存一个版本，可以退回）
+- **给 AI 的接口**：Claude Code 这类工具可以读文稿、交复述和追问、当审稿人提意见；确认理解、采纳意见、改正文、改风格卡都只有你能在界面上做
+
 ## 和 AI 一起做：你定方向，AI 执行
 
 > 这一块默认打开，用不上可以在设置 → 常规 → 显示“和 AI 一起做”里收起。已经建好的计划不受影响。
@@ -193,6 +216,10 @@ claude mcp add --scope user --transport http mylauncher http://127.0.0.1:51888/m
 | `PATCH /api/plan-items/{id}` | 改一条或勾掉，`{"date","text","start","end","done"}` | `update_day_plan_item` |
 | `DELETE /api/plan-items/{id}?date=` | 删一条 | `remove_day_plan_item` |
 | `PUT /api/plan-note` | 写备注，`{"date","note"}` | `set_day_plan_note` |
+| `GET /api/writing` | 列出写作台里的文稿 | `list_writing` |
+| `GET /api/writing/{id}` | 看一篇：问题、验收标准、复述、正文、审稿意见和你的决定、风格卡 | `get_writing` |
+| `POST /api/writing/{id}/understanding` | 交复述和追问，`{"understanding","questions":[]}`，等你确认 | `submit_understanding` |
+| `POST /api/writing/{id}/comments` | 当审稿人提意见，`{"reviewer","comments":[{"quote","problem","suggestion","severity"}]}`，等你逐条决定 | `add_review_comments` |
 
 任务字段：`title`、`notes`、`status`（todo / doing / done）、`priority`（0 到 3）、`project`、`tags`、`due`、`time`、`repeat`（daily / workdays / weekly / monthly）、`steps`。
 
@@ -208,6 +235,7 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 - 脚本默认不给 AI 运行，要右键“编辑”，勾上“允许 AI 运行”
 - 有协作计划的任务，AI 只能改日期、优先级这类安排，不能改内容、边界，也不能完成或删除
 - AI 只能新增网址，不能新增程序或脚本
+- 写作台里 AI 只能交复述、追问和审稿意见，不能确认理解、采纳意见、改正文和风格卡
 - AI 改每日计划都会标出来，用户可以保留或撤回；`date` 认 今天 / 明天 / 昨天 / 后天 / YYYY-MM-DD
 - 网页发来的请求一律拒绝；怀疑令牌泄露时在设置里换一个，或直接关掉接口
 
@@ -255,6 +283,7 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
     "hotkeys": { "togglePanel": "Alt+Q", "quickAsk": "Alt+W" },   // quickAsk 留空就不注册
     "aiPlans": true,          // 显示“和 AI 一起做”
     "api": { "enabled": true, "port": 51888 },
+    "writing": { "folder": null, "breakMinutes": 45, "writer": "api", "reviewers": ["api"] },  // 写作台：文稿文件夹、多久提醒停一下、执笔和审稿的 AI
     "sticky": { "show": true, "topmost": false, "collapsed": false, "width": 300, "height": 400 }   // 桌面便利贴，位置拖完自动存
   },
   "groups": [ { "id": "home", "name": "首页常用", "pinnedItems": ["vscode"] } ],
@@ -279,6 +308,8 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 | 加密后的 API 密钥 | `secrets\` |
 | 纪念日、倒计时 | `widgets.json` |
 | 每日计划（便利贴） | `plans\yyyy-MM-dd.json` |
+| 写作台的流程（理解、意见、版本） | `writing\docs\` |
+| 写作风格卡 | `writing\style.json` |
 | 打开次数（排序用） | `usage.json` |
 | 背景图、纪念日卡片图 | `wallpapers\` |
 | 图标缓存 | `cache\icons\` |
@@ -302,10 +333,13 @@ src/Launcher.Core/        不依赖界面，可单独测试
   Services/LnkReader        直接按文件格式读 .lnk 快捷方式
   Services/MemoryReport     设置里的内存明细
   Services/DailyPlans       每日计划：人和 AI 的改动、保留和撤回
+  Services/WritingDesk      写作台：文稿、审稿意见、风格卡、Markdown
+  Services/WritingPrompts   写作台的提示词、读回答、按句对比
 src/Launcher.App/         WPF 界面
   App.xaml.cs               托盘、热键、提醒、窗口的创建和释放；托盘进程和界面进程各做什么
   Services/ProcessLink      两个进程之间传话（本机命名管道）
   Views/StickyWindow        桌面便利贴
+  Views/WritingWindow       写作台
   Services/StartMenuIndex   开始菜单
   Views/MainWindow.*        主窗口，按图标、任务、面板拆分
   Views/Theme.xaml          控件样式；颜色和图标在 Palette.cs

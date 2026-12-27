@@ -111,6 +111,7 @@ public static class Icons
     public const string Back = "M15 5l-7 7 7 7";
     public const string Up = "M6 14.5l6-6 6 6";
     public const string Down = "M6 9.5l6 6 6-6";
+    public const string Write = "M5 19.5h14 M7 15.5l8.5-8.5 2.5 2.5-8.5 8.5-3.5 1z M13.5 9l2.5 2.5";
     public const string Edit = "M4.5 19.5l1-4.5 10-10 3.5 3.5-10 10z M13.5 7l3.5 3.5";
     public const string Script = "M5 7l5 5-5 5 M12.5 17.5h6.5";
 

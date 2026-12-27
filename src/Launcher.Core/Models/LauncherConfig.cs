@@ -82,6 +82,7 @@ public sealed class LauncherSettings
     public ApiSettings Api { get; set; } = new();
     /// <summary>桌面上的每日计划便利贴。</summary>
     public StickySettings Sticky { get; set; } = new();
+    public WritingSettings Writing { get; set; } = new();
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; set; }
@@ -106,6 +107,22 @@ public sealed class StickySettings
     public double? Y { get; set; }
     public double Width { get; set; } = 300;
     public double Height { get; set; } = 400;
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>写作台：文稿放哪、多久提醒停一下、谁来执笔。</summary>
+public sealed class WritingSettings
+{
+    /// <summary>Markdown 文稿放在哪个文件夹，可以是 Obsidian 库里的一个文件夹。空的是“文档\写作台”。</summary>
+    public string? Folder { get; set; }
+    /// <summary>连续写多少分钟提醒停一下，0 是不提醒。</summary>
+    public int BreakMinutes { get; set; } = 45;
+    /// <summary>复述、起稿、修改用哪个 AI：api（设置里填的接口）或者某个 AI 的 id。</summary>
+    public string Writer { get; set; } = "api";
+    /// <summary>上次请了哪些审稿人。</summary>
+    public List<string> Reviewers { get; set; } = ["api"];
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; set; }

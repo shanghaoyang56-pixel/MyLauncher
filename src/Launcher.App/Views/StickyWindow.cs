@@ -24,6 +24,7 @@ public sealed class StickyWindow : Window
 
     private readonly LauncherHub _hub;
     private readonly Action _openWorkbench;
+    private readonly Action<string>? _openWriting;
     private readonly Action<Action<StickySettings>> _save;
     private readonly DispatcherTimer _minute = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly DispatcherTimer _saveBounds = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -41,9 +42,10 @@ public sealed class StickyWindow : Window
     private readonly DockPanel _body = new();
     private readonly Button _pin, _fold;
 
-    public StickyWindow(LauncherHub hub, Action openWorkbench, Action<Action<StickySettings>> save)
+    public StickyWindow(LauncherHub hub, Action openWorkbench, Action<Action<StickySettings>> save, Action<string>? openWriting = null)
     {
         _hub = hub;
+        _openWriting = openWriting;
         _openWorkbench = openWorkbench;
         _save = save;
         _day = hub.Daily.Today;
@@ -271,6 +273,16 @@ public sealed class StickyWindow : Window
         row.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) { e.Handled = true; EditItem(row, item); } };
 
         var menu = new ContextMenu();
+        // 连着写作台里的一篇：右键可以直接打开（打开菜单时才去找，平时不读文稿）
+        if (item.TaskId is { } taskId && _openWriting is not null)
+            menu.Opened += (_, _) =>
+            {
+                if (menu.Items.OfType<MenuItem>().Any(m => m.Tag as string == "writing")) return;
+                if (_hub.Writing.List().FirstOrDefault(d => d.TaskId == taskId) is not { } doc) return;
+                var open = Ui.MenuItem("在写作台打开", () => _openWriting(doc.Id));
+                open.Tag = "writing";
+                menu.Items.Insert(0, open);
+            };
         menu.Items.Add(Ui.MenuItem("修改", () => EditItem(row, item)));
         menu.Items.Add(Ui.MenuItem("移到明天", () =>
         {

@@ -86,7 +86,7 @@ public partial class App : Application
 
         _tray = new TrayIcon(
         [
-            ("打开工作台", () => ShowPanel()), ("看任务", ShowTasks), ("显示或隐藏今日计划", ToggleSticky), ("", null),
+            ("打开工作台", () => ShowPanel()), ("打开写作台", () => OpenWriting()), ("看任务", ShowTasks), ("显示或隐藏今日计划", ToggleSticky), ("", null),
             ("打开配置文件", OpenConfigFile), ("打开数据文件夹", OpenDataFolder), ("重新加载配置", () => ReloadConfig(showSuccess: true)), ("", null),
             ("退出", Shutdown),
         ]);
@@ -174,13 +174,44 @@ public partial class App : Application
         if (Hub.Config.Settings.IndexStartMenu) StartMenu.RefreshIfStale();
         if (_window is null)
         {
-            if (Resources.MergedDictionaries.Count == 0)
-                Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MyLauncher;component/Views/Theme.xaml", UriKind.Relative) });
+            EnsureTheme();
             _window = new MainWindow(this, _lastPage);
             var opened = _window;
             opened.Closing += (_, args) => { if (ReferenceEquals(_window, opened)) { args.Cancel = true; HidePanel(); } }; // Alt+F4 只是收起
         }
         _window.ShowPanel();
+    }
+
+    private void EnsureTheme()
+    {
+        if (Resources.MergedDictionaries.Count == 0)
+            Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MyLauncher;component/Views/Theme.xaml", UriKind.Relative) });
+    }
+
+    // ---------- 写作台 ----------
+
+    private WritingWindow? _writing;
+
+    /// <summary>打开写作台。给了 docId 就打开那篇；给了 text 就用这段新建一篇（选中的段落送去审稿）。</summary>
+    public void OpenWriting(string? docId = null, string? text = null)
+    {
+        if (_role == Role.Tray) { SendToUi(new JsonObject { ["op"] = "writing", ["doc"] = docId, ["text"] = text }); return; }
+        _release.Stop();
+        EnsureTheme();
+        if (_writing is null)
+        {
+            var w = new WritingWindow(this);
+            w.Closed += (_, _) =>
+            {
+                if (!ReferenceEquals(_writing, w)) return;
+                _writing = null;
+                // 工作台也收着的话，照常过一会儿就退出（或回收内存）
+                if (_window is not { IsVisible: true }) { _release.Interval = KeepAlive; _release.Start(); }
+            };
+            _writing = w;
+        }
+        _writing.Open(docId, text);
+        if (_window is { IsVisible: true }) HidePanel();
     }
 
     /// <summary>
@@ -268,6 +299,7 @@ public partial class App : Application
     private void ReleaseWindow()
     {
         if (_window is { IsVisible: true }) return;
+        if (_role == Role.Ui && _writing is not null) return;
         if (_role == Role.Ui) { ExitUiProcess(); return; }
         if (_window is { } w)
         {
@@ -306,7 +338,7 @@ public partial class App : Application
         {
             try
             {
-                _sticky = new StickyWindow(Hub, () => ShowPanel(), SaveSticky);
+                _sticky = new StickyWindow(Hub, () => ShowPanel(), SaveSticky, id => OpenWriting(id));
                 _sticky.Show();
             }
             catch (Exception ex) when (ex is InvalidOperationException or IOException)
@@ -557,6 +589,9 @@ public partial class App : Application
             case "tasks-changed":
                 Hub.Tasks.Refresh();
                 break;
+            case "writing":
+                OpenWriting((string?)req["doc"], (string?)req["text"]);
+                break;
             default: // show
                 var page = (string?)req["page"];
                 ShowPanel(page);
@@ -569,6 +604,7 @@ public partial class App : Application
     /// <summary>界面进程收起后（默认 20 秒）整个退出；还有脚本在跑就等跑完。</summary>
     private void ExitUiProcess()
     {
+        if (_writing is not null) return; // 写作台开着就不退，关掉写作台时会重新计时
         if (Hub.Scripts.Runs.Any(r => r.Running)) { _release.Interval = TimeSpan.FromSeconds(20); _release.Start(); return; }
         if (_window is { } w) _lastPage = w.CurrentPage;
         ProcessLink.Call(ProcessLink.TrayPipe, new JsonObject { ["op"] = "bye", ["page"] = _lastPage }, 1000);

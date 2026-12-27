@@ -141,6 +141,10 @@ public sealed class ConfigService
         config.Settings.Hotkeys ??= new HotkeySettings();
         config.Settings.Api ??= new ApiSettings();
         config.Settings.Sticky ??= new StickySettings();
+        config.Settings.Writing ??= new WritingSettings();
+        config.Settings.Writing.BreakMinutes = Math.Clamp(config.Settings.Writing.BreakMinutes, 0, 240);
+        config.Settings.Writing.Reviewers ??= ["api"];
+        if (string.IsNullOrWhiteSpace(config.Settings.Writing.Writer)) config.Settings.Writing.Writer = "api";
         config.Settings.Sticky.Width = Math.Clamp(config.Settings.Sticky.Width, 220, 900);
         config.Settings.Sticky.Height = Math.Clamp(config.Settings.Sticky.Height, 120, 1400);
         config.Groups ??= [];
