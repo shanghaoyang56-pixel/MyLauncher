@@ -5,8 +5,6 @@ namespace Launcher.App.Views;
 /// <summary>图标网格、搜索框、拖放添加。</summary>
 public partial class MainWindow
 {
-    private static readonly (string Id, string Name)[] Engines = [("bing", "必应"), ("baidu", "百度"), ("google", "Google")];
-
     /// <summary>收起后界面保留多久：越长再呼出越快，越短越省内存。</summary>
     private static readonly (int Value, string Text)[] KeepAliveChoices = [(1, "马上"), (20, "20 秒"), (120, "2 分钟"), (600, "10 分钟")];
 
@@ -23,12 +21,6 @@ public partial class MainWindow
         {
             if (e.Key is Key.Down or Key.Up && _resultActions.Count > 0) { Select(_selected + (e.Key == Key.Down ? 1 : -1)); e.Handled = true; }
             else if (e.Key == Key.Enter && _resultActions.Count > 0) { _resultActions[_selected](Keyboard.Modifiers == ModifierKeys.Control); e.Handled = true; }
-        };
-        EngineButton.Click += (_, _) =>
-        {
-            var menu = new ContextMenu { PlacementTarget = EngineButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, HorizontalOffset = -20 };
-            foreach (var (id, name) in Engines) menu.Items.Add(Ui.MenuItem(name, () => SaveSettings(s => s.SearchEngine = id)));
-            menu.IsOpen = true;
         };
         DragOver += (_, e) => { e.Effects = DragDropEffects.Copy | DragDropEffects.Link; DropHint.Visibility = Visibility.Visible; e.Handled = true; };
         DragLeave += (_, _) => DropHint.Visibility = Visibility.Collapsed;
@@ -369,11 +361,8 @@ public partial class MainWindow
 
     private void RefreshSearchBar()
     {
-        var engine = Engines.FirstOrDefault(e => e.Id == _hub.Config.Settings.SearchEngine, Engines[0]);
         SearchIcon.Content = Icons.Draw(Icons.Search, 18, Palette.Caption, 1.9);
-        EngineButton.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Text(engine.Name, 12.5), Icons.Draw(Icons.Chevron, 12, Palette.Caption, 2.2).Margin(4) } };
-        EngineButton.ToolTip = $"网页搜索现在用{engine.Name}，点击切换";
-        SearchBox.Tag = "搜索程序、文件和网页，+ 记任务，? 问 AI";
+        SearchBox.Tag = "找程序和工作区，+ 记任务，? 问 AI";
     }
 
     private void RefreshResults()
@@ -407,31 +396,7 @@ public partial class MainWindow
             return;
         }
 
-        var raw = SearchBox.Text.TrimStart();
-        if (raw.StartsWith("w ", StringComparison.OrdinalIgnoreCase))
-        {
-            SetFooter("打字筛选标题或程序名", "回车 切过去", "Esc 清空");
-            var rest = raw[2..].Trim();
-            var all = rest.Length == 0 ? WindowList.Get().Take(12).ToList() : Windows(rest, 12);
-            foreach (var w in all) AddWindow(w);
-            if (all.Count == 0) AddResult(Badge(Icons.Grid), rest.Length == 0 ? "没有开着的窗口" : $"没有标题里带“{rest}”的窗口", "", _ => { });
-            Select(0);
-            return;
-        }
-        if (raw.StartsWith("v ", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("jt ", StringComparison.OrdinalIgnoreCase))
-        {
-            SetFooter("右键可以删掉一条", "回车 粘贴", "Ctrl+回车 只复制");
-            ShowClips(raw[(raw.IndexOf(' ') + 1)..].Trim());
-            return;
-        }
-
-        SetFooter("w 加空格 看所有窗口，v 加空格 看剪贴板", "↑↓ 选择", "回车 打开", "Ctrl+回车 管理员");
-        if (Calculator.LooksLikeMath(q) && Calculator.TryEvaluate(q, out var value))
-        {
-            var answer = Calculator.Format(value);
-            AddResult(TextBadge("="), "= " + answer, "回车复制", _ => { CopyText(answer); ShowToast("已复制 " + answer); });
-        }
-
+        SetFooter("+ 开头记任务，? 开头问 AI", "↑↓ 选择", "回车 打开", "Ctrl+回车 管理员");
         var extra = _hub.Config.Settings.IndexStartMenu ? _app.StartMenu.NotIn(_hub.Config) : null;
         foreach (var item in _hub.Search(q, 6, extra))
         {
@@ -439,23 +404,10 @@ public partial class MainWindow
             var meta = fromStartMenu ? "开始菜单" : _hub.Config.Groups.FirstOrDefault(g => g.Id == item.Group)?.Name ?? "";
             AddResult(IconFor(item, 28), item.Name, meta, ctrl => Open(item, ctrl && item.Type == ItemTypes.App), fromStartMenu ? StartMenuMenu(item) : null);
         }
-        // 开着的窗口：回车切过去
-        foreach (var w in Windows(q, 3)) AddWindow(w);
         foreach (var task in _hub.Tasks.Query("open", text: q).Take(3))
             AddResult(Badge(Icons.Tasks), task.Title, Meta(task), _ => { if (task.Plan is null) OpenTaskSheet(task); else OpenPlan(task.Id); });
-        var url = SearchUrlBuilder.Build(q, _hub.Config.Settings.SearchEngine)!;
-        var isUrl = !url.EndsWith(Uri.EscapeDataString(q), StringComparison.Ordinal);
-        var engine = Engines.FirstOrDefault(e => e.Id == _hub.Config.Settings.SearchEngine, Engines[0]).Name;
-        AddResult(Badge(Icons.Search), isUrl ? $"打开 {url}" : $"用{engine}搜索“{q}”", "", _ =>
-        {
-            var r = _hub.Launch(new Item { Id = "search", Name = "网页", Type = ItemTypes.Url, Target = url });
-            if (r.Ok) _app.HidePanel(); else ShowToast(r.Message ?? "打不开浏览器", true);
-        });
-        if (q.Length >= 2 && !isUrl && !Calculator.LooksLikeMath(q))
-            AddResult(Badge(Icons.Folder), FileSearch.Everything is null ? $"在此电脑里找文件“{q}”" : $"用 Everything 找文件“{q}”", "", _ =>
-            {
-                if (FileSearch.Open(q, out var error)) _app.HidePanel(); else ShowToast(error!, true);
-            });
+        if (_resultActions.Count == 0)
+            AddResult(Badge(Icons.Plus), $"没找到“{q}”，点这里添加", "", _ => { SearchBox.Clear(); OpenItemSheet(null); });
         Select(0);
     }
 
@@ -469,7 +421,7 @@ public partial class MainWindow
     {
         var text = selected?.Trim() ?? "";
         _askText = text.Length > 0 ? text : null;
-        _askPreview = text.Length > 0 ? ClipboardHistory.Preview(text, 120) : null;
+        _askPreview = text.Length > 0 ? OneLine(text, 120) : null;
         SearchBox.Text = "? " + (_askPreview ?? "");
         SearchBox.Focus();
         SearchBox.CaretIndex = SearchBox.Text.Length;
@@ -532,65 +484,17 @@ public partial class MainWindow
         Ask(site, AskLinks.Fill(prompt.Prompt, text), false);
     }
 
-    /// <summary>搜索框打 v 加空格：剪贴板历史。回车粘贴到呼出前的窗口，Ctrl+回车只复制。</summary>
-    private void ShowClips(string filter)
+    /// <summary>一行预览：换行换成空格，太长截断。</summary>
+    private static string OneLine(string text, int max)
     {
-        if (!_hub.Config.Settings.ClipboardHistory)
-        {
-            AddResult(Badge(Icons.Settings), "剪贴板历史没有打开，点这里去设置里打开", "", _ => OpenSettingsSheet("搜索"));
-            Select(0);
-            return;
-        }
-        _app.SyncClipboard(); // 界面单独一个进程时，剪贴板历史在托盘进程里
-        var clips = _hub.Clipboard.Search(filter, 12);
-        if (clips.Count == 0)
-            AddResult(Badge(Icons.Search), filter.Length == 0 ? "还没有记下复制过的文字，复制点什么再来看" : $"剪贴板历史里没有“{filter}”", "", _ => { });
-        foreach (var clip in clips)
-        {
-            var text = clip.Text;
-            var menu = new ContextMenu();
-            menu.Items.Add(Ui.MenuItem("粘贴", () => PasteClip(text, paste: true)));
-            menu.Items.Add(Ui.MenuItem("只复制", () => PasteClip(text, paste: false)));
-            menu.Items.Add(Ui.MenuItem("从历史里删掉", () => { _hub.Clipboard.Remove(text); RefreshResults(); }));
-            AddResult(Badge(Icons.Tasks), ClipboardHistory.Preview(text), Ago(clip.At), ctrl => PasteClip(text, paste: !ctrl), menu);
-        }
-        Select(0);
-    }
-
-    private void PasteClip(string text, bool paste)
-    {
-        if (!CopyText(text)) return;
-        SearchBox.Clear();
-        if (paste) { if (!_app.PasteToPrevious()) ShowToast("已复制，按 Ctrl+V 粘贴"); }
-        else ShowToast("已复制");
+        var one = string.Join(' ', text.Split(['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0));
+        return one.Length <= max ? one : one[..max] + "…";
     }
 
     private bool CopyText(string text)
     {
         try { Clipboard.SetDataObject(text, copy: true); return true; }
         catch (System.Runtime.InteropServices.ExternalException) { ShowToast("剪贴板被别的程序占着，再试一次", true); return false; }
-    }
-
-    private static string Ago(DateTime at)
-    {
-        var d = DateTime.Now - at;
-        return d.TotalMinutes < 1 ? "刚刚" : d.TotalHours < 1 ? $"{(int)d.TotalMinutes} 分钟前" : d.TotalDays < 1 ? $"{(int)d.TotalHours} 小时前" : at.ToString("M月d日");
-    }
-
-    private static List<OpenWindow> Windows(string q, int limit) =>
-        WindowList.Get().Select(w => (w, s: Math.Max(SearchMatcher.Score(w.Title, q), SearchMatcher.Score(w.App, q))))
-            .Where(x => x.s > 0).OrderByDescending(x => x.s).Take(limit).Select(x => x.w).ToList();
-
-    private void AddWindow(OpenWindow w)
-    {
-        FrameworkElement icon = w.ExePath is { } exe ? IconFor(new Item { Id = "win:" + exe, Name = w.App, Type = ItemTypes.App, Target = exe }, 30) : Badge(Icons.Grid);
-        var title = w.Title.Length > 60 ? w.Title[..60] + "…" : w.Title;
-        AddResult(icon, title, "切到 " + (w.App.Length > 0 ? w.App : "窗口"), _ =>
-        {
-            if (!WindowList.Activate(w.Handle)) { WindowList.Invalidate(); ShowToast("这个窗口已经关了", true); RefreshResults(); return; }
-            SearchBox.Clear();
-            _app.HidePanel();
-        });
     }
 
     /// <summary>开始菜单里的程序：右键可以放到首页，或者打开所在位置。</summary>

@@ -18,7 +18,6 @@ public sealed class LauncherHub
     public LaunchService Launcher { get; }
     public PlanService Plans { get; }
     public UsageStore Usage { get; }
-    public ClipboardHistory Clipboard { get; }
 
     public LauncherConfig Config => _config;
 
@@ -37,7 +36,6 @@ public sealed class LauncherHub
         Launcher = launcher ?? new LaunchService();
         Plans = new PlanService(this);
         Usage = new UsageStore(configFile.DataDirectory, now);
-        Clipboard = new ClipboardHistory(configFile.DataDirectory);
     }
 
     // ---------- 配置 ----------

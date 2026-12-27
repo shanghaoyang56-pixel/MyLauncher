@@ -41,47 +41,6 @@ public class SearchMatcherTests
     }
 }
 
-public class CalculatorTests
-{
-    [Theory]
-    [InlineData("=1200*0.8", "960")]
-    [InlineData("1200*0.8", "960")]
-    [InlineData("1200×80%", "960")]
-    [InlineData("（1+2）×3", "9")]
-    [InlineData("2^10", "1024")]
-    [InlineData("2**3**2", "512")]           // 乘方右结合
-    [InlineData("=10-2-3", "5")]
-    [InlineData("=-3+5", "2")]
-    [InlineData("1/3", "0.3333333333")]
-    [InlineData("0.1+0.2", "0.3")]
-    [InlineData("＝８÷２", "4")]
-    public void Evaluates(string text, string expected)
-    {
-        Assert.True(Calculator.LooksLikeMath(text));
-        Assert.True(Calculator.TryEvaluate(text, out var v));
-        Assert.Equal(expected, Calculator.Format(v));
-    }
-
-    [Theory]
-    [InlineData("2026-12-25")]   // 日期不算
-    [InlineData("v1.0")]
-    [InlineData("微信")]
-    [InlineData("123")]
-    [InlineData("=")]
-    public void NotMath(string text) => Assert.False(Calculator.LooksLikeMath(text));
-
-    [Theory]
-    [InlineData("1/0")]
-    [InlineData("(1+2")]
-    [InlineData("1+")]
-    [InlineData("=abc")]
-    [InlineData("1..2+1")]
-    public void BadInputGivesNoResult(string text) => Assert.False(Calculator.TryEvaluate(text, out _));
-
-    [Fact]
-    public void DeepNestingIsRefused() => Assert.False(Calculator.TryEvaluate("=" + new string('(', 40) + "1" + new string(')', 40), out _));
-}
-
 public sealed class UsageAndStartMenuTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory().FullName;
@@ -111,19 +70,6 @@ public sealed class UsageAndStartMenuTests : IDisposable
         tray.Record("wechat"); // 托盘进程记之前先读到界面进程记的那次
         ui.Refresh();
         Assert.Equal(2, ui.Count("wechat"));
-    }
-
-    [Fact]
-    public void ClipboardReplaceAllDoesNotReportRemovals()
-    {
-        var h = new ClipboardHistory(_dir);
-        var removed = new List<string?>();
-        h.RemovedByUser += removed.Add;
-        h.ReplaceAll([new("a", _now), new("b", _now)]);
-        Assert.Equal(2, h.Items.Count);
-        h.Remove("a");
-        h.Clear();
-        Assert.Equal(["a", null], removed);
     }
 
     [Fact]
@@ -175,41 +121,6 @@ public sealed class UsageAndStartMenuTests : IDisposable
         Assert.Equal("微信", hub.Search("wx", 5, [item])[0].Name);
         Assert.True(hub.Launch(item).Ok);
         Assert.Equal(1, hub.Usage.Count(item.Id));
-    }
-
-    [Fact]
-    public void ClipboardHistoryKeepsRecentUniqueText()
-    {
-        var h = new ClipboardHistory(_dir);
-        h.Add("a", _now);
-        h.Add("b", _now.AddSeconds(1));
-        h.Add("a", _now.AddSeconds(2));
-        h.Add("  ", _now);
-        h.Add(new string('x', ClipboardHistory.MaxChars + 1), _now);
-        Assert.Equal(["a", "b"], h.Items.Select(c => c.Text).ToArray());
-        for (var i = 0; i < 60; i++) h.Add("n" + i, _now);
-        Assert.Equal(ClipboardHistory.MaxItems, h.Items.Count);
-        Assert.Equal("n59", h.Items[0].Text);
-        Assert.Equal(["n59", "n58"], h.Search("N5", 2).Select(c => c.Text).ToArray());
-        Assert.False(File.Exists(h.FilePath)); // 默认不写文件
-        Assert.Equal("一 二 …", ClipboardHistory.Preview("一\r\n  二\t三四五", 4));
-    }
-
-    [Fact]
-    public void ClipboardHistoryPersistsOnlyWhenAsked()
-    {
-        var h = new ClipboardHistory(_dir);
-        h.Add("first", _now);
-        h.SetPersist(true);
-        Assert.True(File.Exists(h.FilePath));
-        h.Add("second", _now.AddMinutes(1));
-
-        var again = new ClipboardHistory(_dir);
-        again.SetPersist(true);
-        Assert.Equal(["second", "first"], again.Items.Select(c => c.Text).ToArray());
-        again.SetPersist(false);
-        Assert.False(File.Exists(h.FilePath));
-        Assert.Equal(2, again.Items.Count); // 关掉保存只删文件，内存里的还在
     }
 
     private sealed class CountingStarter : IProcessStarter

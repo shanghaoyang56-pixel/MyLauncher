@@ -14,7 +14,7 @@ namespace Launcher.App;
 /// <summary>
 /// 程序入口：单实例、托盘、全局热键、本机接口、任务提醒、配置热重载。
 /// 默认分成两个进程（settings.separateUiProcess）：
-/// - 托盘进程：常驻，只管托盘、热键、剪贴板历史、提醒和 AI 接口，不加载界面，按热键时拉起界面进程；
+/// - 托盘进程：常驻，只管托盘、热键、提醒和 AI 接口，不加载界面，按热键时拉起界面进程；
 /// - 界面进程（带 --ui 启动）：只管窗口，收起后（默认 20 秒，设置里可选）整个退出，界面框架占的内存随进程一起还给系统。
 /// 关掉这个设置就回到一个进程：窗口在呼出时才创建，收起后同样时间关掉并回收内存。
 /// </summary>
@@ -54,8 +54,7 @@ public partial class App : Application
     public IconService IconFiles { get; private set; } = null!;
     public ApiServer Api { get; private set; } = null!;
     public StartMenuIndex StartMenu { get; } = new();
-    private ClipboardWatcher? _clipboard;
-    private IntPtr _previous; // 呼出前在前台的窗口，剪贴板历史粘贴回这里
+    private IntPtr _previous; // 呼出前在前台的窗口（托盘进程记下，随请求交给界面进程）
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -110,11 +109,9 @@ public partial class App : Application
         IconFiles.IconReady += id => OnUi(() => _window?.OnIconReady(id));
 
         _hotkeys = new HotkeyManager();
-        _clipboard = new ClipboardWatcher(text => { Hub.Clipboard.Add(text, DateTime.Now); NoteActivity(); });
         Api.RequestHandled += () => OnUi(NoteActivity);
         Hub.Tasks.Changed += () => OnUi(NoteActivity);
         _trim = Timer(30, () => { _trim.Stop(); if (_window is null) TrimMemory(); });
-        Hub.ConfigChanged += () => OnUi(ApplyFeatures);
         _release = Timer(20, () => { _release.Stop(); ReleaseWindow(); });
         // 提醒不再每 20 秒查一次：算好下一条的时间，到点再醒。任务变了、电脑醒来、改了系统时间都重算
         _reminders = Timer(60, Remind);
@@ -166,10 +163,9 @@ public partial class App : Application
         if (_role != Role.Ui) RememberPrevious(); // 界面进程里由托盘进程记下呼出前的窗口，跟着请求一起给过来
         if (_role == Role.Ui)
         {
-            // 托盘进程那边可能改过任务、记过次数；剪贴板历史等窗口画出来以后再去拿，呼出快一点
+            // 托盘进程那边可能改过任务、记过次数
             Hub.Tasks.Refresh();
             Hub.Usage.Refresh();
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => SyncClipboard(force: true));
         }
         if (Hub.Config.Settings.IndexStartMenu) StartMenu.RefreshIfStale();
         if (_window is null)
@@ -239,36 +235,6 @@ public partial class App : Application
         var fg = NativeMethods.GetForegroundWindow();
         NativeMethods.GetWindowThreadProcessId(fg, out var pid);
         if (fg != IntPtr.Zero && pid != Environment.ProcessId && (_uiProcess is not { HasExited: false } ui || pid != ui.Id)) _previous = fg;
-    }
-
-    /// <summary>收起工作台，回到呼出前的窗口，按一下 Ctrl+V。前一个窗口没了就只复制。</summary>
-    public bool PasteToPrevious()
-    {
-        HidePanel();
-        if (_previous == IntPtr.Zero || !NativeMethods.IsWindow(_previous)) return false;
-        NativeMethods.SetForegroundWindow(_previous);
-        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
-        t.Tick += (_, _) =>
-        {
-            t.Stop();
-            NativeMethods.keybd_event(NativeMethods.VK_CONTROL, 0, 0, UIntPtr.Zero);
-            NativeMethods.keybd_event(NativeMethods.VK_V, 0, 0, UIntPtr.Zero);
-            NativeMethods.keybd_event(NativeMethods.VK_V, 0, NativeMethods.KEYEVENTF_KEYUP, UIntPtr.Zero);
-            NativeMethods.keybd_event(NativeMethods.VK_CONTROL, 0, NativeMethods.KEYEVENTF_KEYUP, UIntPtr.Zero);
-        };
-        t.Start();
-        return true;
-    }
-
-    /// <summary>剪贴板历史开关、开始菜单收录，跟着设置变。</summary>
-    private void ApplyFeatures()
-    {
-        var s = Hub.Config.Settings;
-        if (_role == Role.Ui) return; // 剪贴板由托盘进程记，界面进程用的时候去要
-        if (_clipboard is not null) _clipboard.Enabled = s.ClipboardHistory;
-        if (!s.ClipboardHistory && Hub.Clipboard.Items.Count > 0) Hub.Clipboard.Clear(); // 关掉记录就把记下的也清掉
-        Hub.Clipboard.SetPersist(s.ClipboardHistory && s.KeepClipboardHistory);
-        // 开始菜单不在启动时扫，第一次呼出时才扫，平时只在托盘里待着的时候不占这份内存
     }
 
     private void ShowTasks()
@@ -346,7 +312,6 @@ public partial class App : Application
     {
         // 搜索时攒下的缓存也一起丢掉，下次呼出再算
         SearchMatcher.ClearCache();
-        WindowList.Clear();
         Views.Frost.Clear();
         IconFiles.ReleaseIdle();
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
@@ -450,16 +415,6 @@ public partial class App : Application
                 _uiReady = false; // 它要退了，之后的请求先记着，等它退完再拉新的
                 _lastPage = (string?)req["page"];
                 return null;
-            case "clips":
-                var clips = new JsonArray();
-                foreach (var c in Hub.Clipboard.Items) clips.Add(new JsonObject { ["t"] = c.Text, ["at"] = c.At.ToString("O") });
-                return new JsonObject { ["clips"] = clips };
-            case "clip-remove":
-                if ((string?)req["text"] is { } text) Hub.Clipboard.Remove(text);
-                return null;
-            case "clip-clear":
-                Hub.Clipboard.Clear();
-                return null;
             case "notify":
                 Balloon((string?)req["title"] ?? "", (string?)req["text"] ?? "", req["error"]?.GetValue<bool>() == true,
                     page: (string?)req["page"], plan: (string?)req["plan"], errorLog: req["errorLog"]?.GetValue<bool>() == true);
@@ -481,7 +436,6 @@ public partial class App : Application
                     return new JsonObject
                     {
                         ["ws"] = m.WorkingSet, ["private"] = m.Private, ["managed"] = m.Managed, ["committed"] = m.Committed,
-                        ["clips"] = Hub.Clipboard.Items.Count, ["chars"] = Hub.Clipboard.Items.Sum(c => (long)c.Text.Length),
                         ["threads"] = me.Threads.Count, ["handles"] = me.HandleCount,
                         ["uptime"] = (DateTime.Now - me.StartTime).TotalSeconds,
                     };
@@ -517,8 +471,6 @@ public partial class App : Application
         Hub.Scripts.Changed += run => OnUi(() => OnScriptChanged(run));
         Hub.NotifyRequested += (title, text) => OnUi(() => Balloon(title, text));
         IconFiles.IconReady += id => OnUi(() => _window?.OnIconReady(id));
-        Hub.Clipboard.RemovedByUser += text => ProcessLink.Post(ProcessLink.TrayPipe,
-            text is null ? new JsonObject { ["op"] = "clip-clear" } : new JsonObject { ["op"] = "clip-remove", ["text"] = text });
         _release = Timer(20, () => { _release.Stop(); ReleaseWindow(); });
 
         try { Hub.Reload(); }
@@ -582,20 +534,6 @@ public partial class App : Application
         Shutdown();
     }
 
-    private DateTime _clipsSyncedAt;
-
-    /// <summary>界面进程：剪贴板历史在托盘进程里，用之前去拿一份（两秒内不重复拿）。</summary>
-    public void SyncClipboard(bool force = false)
-    {
-        if (_role != Role.Ui) return;
-        if (!force && DateTime.UtcNow - _clipsSyncedAt < TimeSpan.FromSeconds(2)) return;
-        _clipsSyncedAt = DateTime.UtcNow;
-        if (ProcessLink.Call(ProcessLink.TrayPipe, new JsonObject { ["op"] = "clips" })?["clips"] is not JsonArray list) return;
-        Hub.Clipboard.ReplaceAll(list.OfType<JsonObject>().Select(o => new ClipboardHistory.Clip(
-            (string?)o["t"] ?? "",
-            DateTime.TryParse((string?)o["at"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at : DateTime.Now)));
-    }
-
     /// <summary>AI 接口现在开着没有。界面进程去问托盘进程。</summary>
     public (bool Running, int Port, string? Error) ApiStatus()
     {
@@ -629,17 +567,12 @@ public partial class App : Application
     public MemoryReport MemoryNow()
     {
         using var me = System.Diagnostics.Process.GetCurrentProcess();
-        var clips = Hub.Clipboard.Items;
         var (iconFiles, iconBytes) = IconFiles.CacheSize();
         MemorySample? tray = null;
-        int clipCount = clips.Count;
-        long clipChars = clips.Sum(c => (long)c.Text.Length);
         if (_role == Role.Ui && ProcessLink.Call(ProcessLink.TrayPipe, new JsonObject { ["op"] = "memory" }) is { } t && t["ws"] is not null)
         {
             static long L(JsonNode? n) => n?.GetValue<long>() ?? 0;
             tray = new MemorySample(DateTime.Now, L(t["ws"]), L(t["private"]), L(t["managed"]), L(t["committed"]));
-            clipCount = (int)L(t["clips"]);
-            clipChars = L(t["chars"]);
         }
         return new MemoryReport
         {
@@ -649,8 +582,6 @@ public partial class App : Application
             WindowOpen = _window is { IsVisible: true },
             Items = Hub.Config.Items.Count,
             StartMenuItems = StartMenu.Count,
-            ClipboardItems = clipCount,
-            ClipboardChars = clipChars,
             Tasks = Hub.Tasks.All().Count,
             IconFiles = iconFiles,
             IconBytes = iconBytes,
@@ -762,7 +693,6 @@ public partial class App : Application
 
         RegisterHotkey(result.Config.Settings.Hotkeys.TogglePanel, notify: isStartup || showSuccess);
         ApplyApi();
-        ApplyFeatures();
         if (result.Warnings.Count > 0) Balloon("配置里有几处要留意", string.Join("；", result.Warnings), isError: true, click: OpenConfigFile);
         else if (result.CreatedDefault || showSuccess || isStartup && _hotkey is not null)
             Balloon(showSuccess ? "配置已重新加载" : "MyLauncher 已在托盘运行", $"按 {_hotkey ?? "托盘图标"} 打开工作台。");
@@ -898,7 +828,6 @@ public partial class App : Application
         Api?.Dispose();
         Hub?.Scripts.StopAll();
         _hotkeys?.Dispose();
-        _clipboard?.Dispose();
         IconFiles?.Dispose();
         _tray?.Dispose();
         _showWait?.Unregister(null);

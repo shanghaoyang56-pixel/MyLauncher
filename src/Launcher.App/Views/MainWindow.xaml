@@ -30,7 +30,6 @@
                 <v:Frost.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="3" Direction="270" Opacity="0.075" Color="#5A4632" /></v:Frost.Effect>
                 <DockPanel>
                     <ContentControl x:Name="SearchIcon" DockPanel.Dock="Left" Margin="18,0,10,0" VerticalAlignment="Center" Focusable="False" IsHitTestVisible="False" />
-                    <Button x:Name="EngineButton" Style="{StaticResource GlassButton}" DockPanel.Dock="Right" Margin="0,0,8,0" Padding="11,6,9,6" VerticalAlignment="Center" />
                     <TextBox x:Name="SearchBox" Style="{StaticResource InputBase}" Background="Transparent" Foreground="{x:Static v:Palette.Text}" CaretBrush="{x:Static v:Palette.Accent}" FontSize="14.5" Padding="0" />
                 </DockPanel>
             </v:Frost>

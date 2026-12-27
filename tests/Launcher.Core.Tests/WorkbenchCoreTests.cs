@@ -154,14 +154,6 @@ public class ConfigSaveTests
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
-
-    [Fact]
-    public void UnknownSearchEngineFallsBackToBing()
-    {
-        var r = ConfigService.Parse("""{ "settings": { "searchEngine": "yahoo" }, "groups": [ { "id": "g", "name": "G" } ] }""");
-        Assert.Equal("bing", r.Config.Settings.SearchEngine);
-        Assert.Single(r.Warnings);
-    }
 }
 
 public class WidgetStoreTests
@@ -287,5 +279,24 @@ public class MigrationTests
         Assert.True(ConfigService.Migrate(config));
         Assert.Equal(72, config.Settings.IconSize);
         Assert.False(ConfigService.Migrate(config));
+    }
+
+    [Fact]
+    public void Version5TurnsOnPlansAndPutsWorkspacesFirst()
+    {
+        var r = ConfigService.Parse("""
+        { "version": 4, "settings": { "aiPlans": false, "clipboardHistory": true, "searchEngine": "baidu" },
+          "groups": [ { "id": "home", "name": "首页", "pinnedItems": ["a", "w"] } ],
+          "items": [ { "id": "a", "group": "home", "name": "A", "type": "url", "target": "https://a.example.com" },
+                     { "id": "w", "group": "home", "name": "写论文", "type": "workspace", "members": ["a"] } ] }
+        """);
+        var c = r.Config;
+        Assert.True(ConfigService.Migrate(c));
+        Assert.True(c.Settings.AiPlans);
+        Assert.Equal(["w", "a"], c.Items.Select(i => i.Id).ToArray());
+        Assert.Equal(["w", "a"], c.Groups[0].PinnedItems);
+        var json = ConfigService.ToJson(c);
+        Assert.DoesNotContain("clipboardHistory", json);
+        Assert.DoesNotContain("searchEngine", json);
     }
 }

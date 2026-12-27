@@ -69,7 +69,7 @@ public sealed class ConfigService
         return result with { CreatedDefault = created };
     }
 
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     public const int MinWindowWidth = 720, MaxWindowWidth = 2400, MinWindowHeight = 460, MaxWindowHeight = 1600;
 
@@ -83,8 +83,33 @@ public sealed class ConfigService
         // 第四版界面改成仿 Claude 的纸色风格：原来用默认远山、没选自己图片的，换成纸色；选了图片或固定了时段的不动
         if (config.Version < 4 && config.Settings.Scene == "auto" && string.IsNullOrWhiteSpace(config.Settings.Wallpaper))
             config.Settings.Scene = "paper";
+        // 第五版精简成核心：搜索框去掉网页搜索和剪贴板历史，“和 AI 一起做”默认打开，工作区排到最前
+        if (config.Version < 5)
+        {
+            config.Settings.AiPlans = true;
+            foreach (var old in new[] { "clipboardHistory", "keepClipboardHistory", "searchEngine" }) config.Settings.Extra?.Remove(old);
+            WorkspacesFirst(config);
+        }
         config.Version = CurrentVersion;
         return true;
+    }
+
+    /// <summary>工作区是快捷工作入口：在条目列表和每个分区钉住的顺序里都挪到最前，原来的先后不变。</summary>
+    public static void WorkspacesFirst(LauncherConfig config)
+    {
+        var workspaces = config.Items.Where(i => i.Type == ItemTypes.Workspace).ToList();
+        if (workspaces.Count == 0) return;
+        var rest = config.Items.Where(i => i.Type != ItemTypes.Workspace).ToList();
+        config.Items.Clear();
+        config.Items.AddRange(workspaces);
+        config.Items.AddRange(rest);
+        var ids = new HashSet<string>(workspaces.Select(w => w.Id), StringComparer.OrdinalIgnoreCase);
+        foreach (var g in config.Groups)
+            if (g.PinnedItems is { Count: > 0 } pinned)
+            {
+                var first = pinned.Where(ids.Contains).ToList();
+                g.PinnedItems = [.. first, .. pinned.Where(p => !ids.Contains(p))];
+            }
     }
 
     /// <summary>解析并校验一段 config.json 文本。</summary>
@@ -129,11 +154,6 @@ public sealed class ConfigService
         config.Settings.WallpaperDim = Math.Clamp(config.Settings.WallpaperDim, 0, 0.8);
         config.Settings.WindowWidth = Math.Clamp(config.Settings.WindowWidth, MinWindowWidth, MaxWindowWidth);
         config.Settings.WindowHeight = Math.Clamp(config.Settings.WindowHeight, MinWindowHeight, MaxWindowHeight);
-        if (!SearchUrlBuilder.IsKnownEngine(config.Settings.SearchEngine))
-        {
-            warnings.Add($"searchEngine = {config.Settings.SearchEngine} 不认识，按 bing 处理。");
-            config.Settings.SearchEngine = "bing";
-        }
         if (config.Settings.Scene is not ("paper" or "auto" or "dawn" or "day" or "dusk" or "night")) config.Settings.Scene = "paper";
         if (config.Settings.Api.Port is < 1024 or > 65535)
         {

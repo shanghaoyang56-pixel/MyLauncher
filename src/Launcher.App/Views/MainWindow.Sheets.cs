@@ -344,6 +344,7 @@ public partial class MainWindow
                         target = ItemFactory.Create(c, "workspace", n, group, ItemTypes.Workspace);
                         target.Target = null;
                         c.Items.Add(target);
+                        ConfigService.WorkspacesFirst(c); // 工作区是快捷工作入口，排在最前
                     }
                     target.Name = n;
                     target.Group = group;
@@ -866,7 +867,6 @@ public partial class MainWindow
         var center = Ui.Button("PaperButton", "回到正中", () => { SaveSettings(x => x.WindowX = x.WindowY = null); ApplyGeometry(); });
         var config = Ui.Button("PaperButton", "打开", _app.OpenConfigFile);
         var folder = Ui.Button("PaperButton", "打开", _app.OpenDataFolder);
-        var engine = Ui.Segments(Engines, s.SearchEngine, v => SaveSettings(x => x.SearchEngine = v));
         // 内存明细：每一行一个数，最后一个按钮复制成整段文字
         var report = _app.MemoryNow();
         var memoryRows = report.Rows().Select(r => (UIElement)Ui.Row(r.Name, Ui.Text(r.Value, 13, Palette.InkDim))).ToList();
@@ -893,7 +893,7 @@ public partial class MainWindow
                     Toggle("纪念日（没设日期时显示月历）", s.ShowAnniversary, v => SaveSettings(x => x.ShowAnniversary = v)), Toggle("待办", s.ShowTodo, v => SaveSettings(x => x.ShowTodo = v)),
                     Toggle("倒计时", s.ShowCountdown, v => SaveSettings(x => x.ShowCountdown = v)),
                     Toggle("在后面补上常用的程序和网站", s.ShowFrequent, v => SaveSettings(x => x.ShowFrequent = v))),
-                Ui.Group("更多功能", "把任务拆成几步，每步交给你、网页 AI 或命令行 AI 去做，结果由你把关。步骤比较多，默认收起；已经建好的计划不受影响。",
+                Ui.Group("和 AI 一起做", "把一件事拆成几步，每步交给你、网页 AI 或命令行 AI 去做，结果由你把关。用不上可以先收起，已经建好的计划不受影响。",
                     Toggle("显示“和 AI 一起做”", s.AiPlans, v => SaveSettings(x => x.AiPlans = v))),
             ]),
             ("壁纸", Icons.Image, "#32ADE6",
@@ -903,13 +903,8 @@ public partial class MainWindow
             ]),
             ("搜索", Icons.Search, "#FF9500",
             [
-                Ui.Group(null, "直接打字就会搜索，名字可以打拼音或首字母（wx 找微信）。常用的排在前面。算式（1200*0.8）直接出结果。", Ui.Row("网页搜索", engine)),
-                Ui.Group("搜索范围", "开始菜单里的程序不用添加也能搜到，右键可以放到首页。找文件时装了 Everything 就用它，没装就用资源管理器。",
+                Ui.Group("搜索范围", "搜索框找快捷方式、工作区和任务，名字可以打拼音或首字母（wx 找微信），常用的排在前面。+ 开头记任务，? 开头问 AI。开始菜单里的程序不用添加也能搜到，右键可以放到首页。",
                     Toggle("收录开始菜单里的程序", s.IndexStartMenu, v => { SaveSettings(x => x.IndexStartMenu = v); if (v) _app.StartMenu.RefreshIfStale(force: true); })),
-                Ui.Group("剪贴板历史", "在搜索框里打 v 加空格查看，回车粘贴到刚才的窗口，Ctrl+回车只复制。最多记 50 条文字，密码管理器复制的密码不记。",
-                    Toggle("记录复制过的文字", s.ClipboardHistory, v => SaveSettings(x => x.ClipboardHistory = v)),
-                    Toggle("重启后还保留（存在本机 clipboard.json）", s.KeepClipboardHistory, v => SaveSettings(x => x.KeepClipboardHistory = v)),
-                    Ui.Row("清空历史", Ui.Button("PaperButton", "清空", () => { _hub.Clipboard.Clear(); ShowToast("剪贴板历史已清空"); }))),
             ]),
             ("AI 起草", Icons.ForGroup("ai"), "#AF52DE",
             [

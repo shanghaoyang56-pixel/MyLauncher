@@ -62,8 +62,8 @@ public sealed class LauncherSettings
     /// <summary>窗口收起后界面保留多少秒再退出（一个进程时是再释放内存）。越长再呼出越快，越短越省内存。1 到 3600。</summary>
     public int UiKeepAliveSeconds { get; set; } = 20;
 
-    /// <summary>“和 AI 一起做”（把任务拆成计划交给 AI）。默认收起，设置里可以打开；已有的计划照常能打开。</summary>
-    public bool AiPlans { get; set; }
+    /// <summary>“和 AI 一起做”（把任务拆成计划，每一步交给你、网页 AI 或命令行 AI）。默认打开，设置里可以收起。</summary>
+    public bool AiPlans { get; set; } = true;
 
     /// <summary>顶部问候里的称呼，空就只写“晚上好”。</summary>
     public string? Nickname { get; set; }
@@ -74,18 +74,10 @@ public sealed class LauncherSettings
     /// <summary>搜索时也找开始菜单里的程序（不用手动添加）。</summary>
     public bool IndexStartMenu { get; set; } = true;
 
-    /// <summary>记录复制过的文字，搜索框里打 v 加空格查看。</summary>
-    public bool ClipboardHistory { get; set; } = true;
-
-    /// <summary>剪贴板历史写到 clipboard.json，重启后还在。默认只放内存。</summary>
-    public bool KeepClipboardHistory { get; set; }
-
     /// <summary>工作台小窗的宽和高（与 DPI 无关的像素，150% 缩放下实际占 1.5 倍屏幕像素）。</summary>
     public int WindowWidth { get; set; } = 960;
     public int WindowHeight { get; set; } = 600;
 
-    /// <summary>搜索框回车时用的搜索引擎：bing / baidu / google。</summary>
-    public string SearchEngine { get; set; } = "bing";
     public HotkeySettings Hotkeys { get; set; } = new();
     public ApiSettings Api { get; set; } = new();
 

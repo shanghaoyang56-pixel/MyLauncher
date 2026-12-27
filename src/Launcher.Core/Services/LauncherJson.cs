@@ -13,5 +13,4 @@ namespace Launcher.Core.Services;
 [JsonSerializable(typeof(TaskItem))]
 [JsonSerializable(typeof(System.Text.Json.Nodes.JsonNode))]
 [JsonSerializable(typeof(Dictionary<string, UsageStore.Entry>))]
-[JsonSerializable(typeof(List<ClipboardHistory.Clip>))]
 public sealed partial class LauncherJson : JsonSerializerContext;

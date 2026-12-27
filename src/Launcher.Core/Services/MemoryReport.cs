@@ -17,8 +17,6 @@ public sealed class MemoryReport
     public bool WindowOpen { get; init; }
     public int Items { get; init; }
     public int StartMenuItems { get; init; }
-    public int ClipboardItems { get; init; }
-    public long ClipboardChars { get; init; }
     public int Tasks { get; init; }
     public int IconFiles { get; init; }
     public long IconBytes { get; init; }
@@ -54,7 +52,6 @@ public sealed class MemoryReport
             rows.Add(("专用内存", Mb(Now.Private)));
         }
         rows.Add(("条目", $"{Items} 个，开始菜单 {StartMenuItems} 个"));
-        rows.Add(("剪贴板历史", $"{ClipboardItems} 条，{ClipboardChars:N0} 字"));
         rows.Add(("任务", $"{Tasks} 个"));
         rows.Add(("图标缓存（硬盘）", $"{IconFiles} 个，{Mb(IconBytes)}"));
         rows.Add(("线程 / 句柄", $"{Threads} / {Handles}"));
