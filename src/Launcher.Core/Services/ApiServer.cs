@@ -22,6 +22,9 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
     private MiniHttpServer? _server;
     private string _token = "";
 
+    /// <summary>处理完一个请求（在后台线程上触发）。托盘进程用它在忙完一阵后收内存。</summary>
+    public event Action? RequestHandled;
+
     public int Port { get; private set; }
     public bool Running => _server is not null;
     public string? Error { get; private set; }
@@ -87,6 +90,7 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
         catch (Exception ex) { status = 500; result = Error1(ex.Message); }
 
         var body = result is null ? null : Encoding.UTF8.GetBytes(result.ToJsonString(Out));
+        RequestHandled?.Invoke();
         return status switch
         {
             401 => new HttpReply(status, body, ("WWW-Authenticate", "Bearer")),

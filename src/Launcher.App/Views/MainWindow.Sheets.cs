@@ -925,14 +925,15 @@ public partial class MainWindow
             [
                 Ui.Group(null, "热键在 config.json 里改，保存后自动生效。", autostart, Toggle("点到别的窗口时自动收起", s.HideOnBlur, v => SaveSettings(x => x.HideOnBlur = v)),
                     Toggle("界面单独一个进程（更省内存，退出重开后生效）", s.SeparateUiProcess, v => { SaveSettings(x => x.SeparateUiProcess = v); ShowToast("在托盘图标上右键退出，再打开就生效"); }),
+                    Ui.Row("收起后界面保留", Ui.Segments(KeepAliveChoices, s.UiKeepAliveSeconds, v => SaveSettings(x => x.UiKeepAliveSeconds = v))),
                     Ui.Row("呼出热键", Ui.Text(s.Hotkeys.TogglePanel, 13, Palette.InkDim))),
             ]),
             ("数据", Icons.Folder, "#007AFF",
             [
                 Ui.Group(null, null, Ui.Row("配置文件", config), Ui.Row("数据文件夹", folder)),
                 Ui.Group("内存明细", _app.SeparateUi
-                    ? "托盘进程一直在后台；界面进程在窗口收起 20 秒后退出，界面占的内存随它一起还给系统。"
-                    : "窗口收起 20 秒后释放界面占用的内存，再等 30 秒量一次“收起后”，就是平时待在托盘里的数。", memoryRows.ToArray()),
+                    ? $"托盘进程一直在后台；界面进程在窗口收起{KeepAliveText(s.UiKeepAliveSeconds)}退出，界面占的内存随它一起还给系统。"
+                    : $"窗口收起{KeepAliveText(s.UiKeepAliveSeconds)}释放界面占用的内存，再等 30 秒量一次“收起后”，就是平时待在托盘里的数。", memoryRows.ToArray()),
             ]),
         ];
         // “和 AI 一起做”收起时，起草计划的设置也不显示

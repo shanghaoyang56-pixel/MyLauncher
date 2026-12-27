@@ -59,6 +59,9 @@ public sealed class LauncherSettings
     /// <summary>界面单独一个进程：托盘里只留热键、剪贴板、提醒和接口，窗口收起后界面进程退出。退出重开后生效。</summary>
     public bool SeparateUiProcess { get; set; } = true;
 
+    /// <summary>窗口收起后界面保留多少秒再退出（一个进程时是再释放内存）。越长再呼出越快，越短越省内存。1 到 3600。</summary>
+    public int UiKeepAliveSeconds { get; set; } = 20;
+
     /// <summary>“和 AI 一起做”（把任务拆成计划交给 AI）。默认收起，设置里可以打开；已有的计划照常能打开。</summary>
     public bool AiPlans { get; set; }
 

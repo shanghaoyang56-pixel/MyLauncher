@@ -42,4 +42,14 @@ public class MemoryReportTests
         Assert.Contains("界面进程（收起后退出）：70 MB", text);
         Assert.DoesNotContain("收起后（常驻）", text);
     }
+
+    [Fact]
+    public void DefaultConfigUsesTwoProcessesAndShortKeepAlive()
+    {
+        var s = ConfigService.Parse(DefaultConfig.Json).Config.Settings;
+        Assert.True(s.SeparateUiProcess);
+        Assert.Equal(20, s.UiKeepAliveSeconds);
+        var round = ConfigService.Parse(ConfigService.ToJson(ConfigService.Parse(DefaultConfig.Json).Config)).Config.Settings;
+        Assert.Equal(20, round.UiKeepAliveSeconds);
+    }
 }

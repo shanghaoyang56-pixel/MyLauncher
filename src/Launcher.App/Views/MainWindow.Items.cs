@@ -6,6 +6,11 @@ namespace Launcher.App.Views;
 public partial class MainWindow
 {
     private static readonly (string Id, string Name)[] Engines = [("bing", "必应"), ("baidu", "百度"), ("google", "Google")];
+
+    /// <summary>收起后界面保留多久：越长再呼出越快，越短越省内存。</summary>
+    private static readonly (int Value, string Text)[] KeepAliveChoices = [(1, "马上"), (20, "20 秒"), (120, "2 分钟"), (600, "10 分钟")];
+
+    private static string KeepAliveText(int seconds) => seconds <= 1 ? "后马上" : seconds < 60 ? $" {seconds} 秒后" : $" {seconds / 60} 分钟后";
     private readonly List<Action<bool>> _resultActions = []; // 参数：是否按着 Ctrl
     private int _selected;
 

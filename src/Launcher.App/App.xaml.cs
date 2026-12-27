@@ -15,8 +15,8 @@ namespace Launcher.App;
 /// 程序入口：单实例、托盘、全局热键、本机接口、任务提醒、配置热重载。
 /// 默认分成两个进程（settings.separateUiProcess）：
 /// - 托盘进程：常驻，只管托盘、热键、剪贴板历史、提醒和 AI 接口，不加载界面，按热键时拉起界面进程；
-/// - 界面进程（带 --ui 启动）：只管窗口，收起 20 秒后整个退出，界面框架占的内存随进程一起还给系统。
-/// 关掉这个设置就回到一个进程：窗口在呼出时才创建，收起 20 秒后关掉并回收内存。
+/// - 界面进程（带 --ui 启动）：只管窗口，收起后（默认 20 秒，设置里可选）整个退出，界面框架占的内存随进程一起还给系统。
+/// 关掉这个设置就回到一个进程：窗口在呼出时才创建，收起后同样时间关掉并回收内存。
 /// </summary>
 public partial class App : Application
 {
@@ -107,7 +107,10 @@ public partial class App : Application
         IconFiles.IconReady += id => OnUi(() => _window?.OnIconReady(id));
 
         _hotkeys = new HotkeyManager();
-        _clipboard = new ClipboardWatcher(text => Hub.Clipboard.Add(text, DateTime.Now));
+        _clipboard = new ClipboardWatcher(text => { Hub.Clipboard.Add(text, DateTime.Now); NoteActivity(); });
+        Api.RequestHandled += () => OnUi(NoteActivity);
+        Hub.Tasks.Changed += () => OnUi(NoteActivity);
+        _trim = Timer(30, () => { _trim.Stop(); if (_window is null) TrimMemory(); });
         Hub.ConfigChanged += () => OnUi(ApplyFeatures);
         _release = Timer(20, () => { _release.Stop(); ReleaseWindow(); });
         // 提醒不再每 20 秒查一次：算好下一条的时间，到点再醒。任务变了、电脑醒来、改了系统时间都重算
@@ -160,10 +163,10 @@ public partial class App : Application
         if (_role != Role.Ui) RememberPrevious(); // 界面进程里由托盘进程记下呼出前的窗口，跟着请求一起给过来
         if (_role == Role.Ui)
         {
-            // 托盘进程那边可能改过任务、记过次数、复制过东西
+            // 托盘进程那边可能改过任务、记过次数；剪贴板历史等窗口画出来以后再去拿，呼出快一点
             Hub.Tasks.Refresh();
             Hub.Usage.Refresh();
-            SyncClipboard(force: true);
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => SyncClipboard(force: true));
         }
         if (Hub.Config.Settings.IndexStartMenu) StartMenu.RefreshIfStale();
         if (_window is null)
@@ -284,6 +287,7 @@ public partial class App : Application
         w.Hide();
         w.OnHidden();
         _hiddenAt = DateTime.UtcNow;
+        _release.Interval = KeepAlive;
         _release.Start();
     }
 
@@ -302,16 +306,7 @@ public partial class App : Application
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
         {
             if (_window is not null) return;
-            // 搜索时攒下的缓存也一起丢掉，下次呼出再算
-            SearchMatcher.ClearCache();
-            WindowList.Clear();
-            Views.Frost.Clear();
-            IconFiles.ReleaseIdle();
-            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-            GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            GC.WaitForPendingFinalizers();
-            GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            NativeMethods.SetProcessWorkingSetSize(NativeMethods.GetCurrentProcess(), -1, -1);
+            TrimMemory();
             // 刚压完工作集那一刻的数偏小（页面马上会被换回来），等它稳定 30 秒再量，才是平时待在托盘里的占用
             _idleProbe.Stop();
             _idleProbe.Start();
@@ -324,6 +319,39 @@ public partial class App : Application
         _idleProbeTimer!.Stop();
         if (_window is null) IdleSample = Sample();
     });
+
+    // ---------- 收内存 ----------
+
+    private DispatcherTimer _trim = null!;
+
+    /// <summary>收起后界面保留多久（设置里选），到时候界面进程退出，或者一个进程时关掉窗口。</summary>
+    private TimeSpan KeepAlive => TimeSpan.FromSeconds(Math.Clamp(Hub.Config.Settings.UiKeepAliveSeconds, 1, 3600));
+
+    /// <summary>
+    /// 没有窗口时（托盘进程，或者一个进程时窗口已经关了），复制了东西、接口来过请求、界面进程来问过话，
+    /// 都会用掉一点内存。忙完 30 秒没再动，就回收一次，常驻时不会越用越大。
+    /// </summary>
+    private void NoteActivity()
+    {
+        if (_role == Role.Ui || _window is not null || _trim is null) return;
+        _trim.Stop();
+        _trim.Start();
+    }
+
+    /// <summary>丢掉缓存，压缩托管堆，把用不到的内存还给系统。</summary>
+    private void TrimMemory()
+    {
+        // 搜索时攒下的缓存也一起丢掉，下次呼出再算
+        SearchMatcher.ClearCache();
+        WindowList.Clear();
+        Views.Frost.Clear();
+        IconFiles.ReleaseIdle();
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        NativeMethods.SetProcessWorkingSetSize(NativeMethods.GetCurrentProcess(), -1, -1);
+    }
 
     // ---------- 两个进程：托盘这边 ----------
 
@@ -387,6 +415,7 @@ public partial class App : Application
         p.Dispose();
         if (!greeted && ++_uiQuickExits >= 3) { FallBackToSingle("界面进程连着几次没打开"); return; }
         if (_pendingUi is not null) SpawnUi();
+        else NoteActivity();
     }
 
     /// <summary>界面进程起不来时，这次运行先改回一个进程，至少能用。</summary>
@@ -404,6 +433,7 @@ public partial class App : Application
     /// <summary>托盘进程：界面进程问过来的事。在托盘的界面线程上执行。</summary>
     private JsonObject? FromUi(JsonObject req)
     {
+        NoteActivity();
         switch ((string?)req["op"])
         {
             case "hello":
@@ -497,7 +527,7 @@ public partial class App : Application
         // 打完招呼再开始听，免得同一个请求从两条路各来一次
         _link = new ProcessLink.Server(ProcessLink.UiPipe, FromTray);
         HandleUiRequest(hello?["request"] as JsonObject ?? new JsonObject { ["op"] = "show" });
-        if (_window is not { IsVisible: true }) _release.Start(); // 万一什么都没显示，也按收起算，20 秒后退出
+        if (_window is not { IsVisible: true }) { _release.Interval = KeepAlive; _release.Start(); } // 万一什么都没显示，也按收起算
     }
 
     /// <summary>界面进程：托盘进程说过来的事。在管道线程上收到，回界面线程做。</summary>
@@ -538,10 +568,10 @@ public partial class App : Application
         }
     }
 
-    /// <summary>界面进程收起 20 秒后整个退出；还有脚本在跑就等跑完。</summary>
+    /// <summary>界面进程收起后（默认 20 秒）整个退出；还有脚本在跑就等跑完。</summary>
     private void ExitUiProcess()
     {
-        if (Hub.Scripts.Runs.Any(r => r.Running)) { _release.Start(); return; }
+        if (Hub.Scripts.Runs.Any(r => r.Running)) { _release.Interval = TimeSpan.FromSeconds(20); _release.Start(); return; }
         if (_window is { } w) _lastPage = w.CurrentPage;
         ProcessLink.Call(ProcessLink.TrayPipe, new JsonObject { ["op"] = "bye", ["page"] = _lastPage }, 1000);
         _link?.Dispose();
@@ -676,6 +706,7 @@ public partial class App : Application
     private void Remind()
     {
         _reminders.Stop();
+        NoteActivity();
         var due = Hub.Tasks.TakeReminders();
         ScheduleReminders(); // 取走的任务不会再算进去；TakeReminders 存盘不一定触发 Changed
         if (due.Count == 0) return;
