@@ -148,6 +148,26 @@ public sealed class TaskStoreTests : IDisposable
     }
 
     [Fact]
+    public void TwoProcessesDoNotOverwriteEachOther()
+    {
+        // 两个 TaskStore 读同一个文件夹，相当于界面进程和托盘进程
+        var ui = Open();
+        var tray = Open();
+        var a = ui.Add(new TaskItem { Title = "界面加的" });
+        var b = tray.Add(new TaskItem { Title = "接口加的" });
+        Assert.Equal(2, ui.All().Count);
+        ui.Update(b.Id, x => x.Title = "界面改了接口加的");
+        Assert.Equal("界面改了接口加的", tray.Get(b.Id)!.Title);
+        Assert.NotNull(tray.Get(a.Id));
+        var changed = 0;
+        tray.Changed += () => changed++;
+        ui.Delete(a.Id);
+        Assert.True(tray.Refresh());
+        Assert.Equal(1, changed);
+        Assert.False(tray.Refresh());
+    }
+
+    [Fact]
     public void MigratesOldTodosOnce()
     {
         File.WriteAllText(Path.Combine(_dir, "widgets.json"), """{"todos":[{"id":"t1","text":"示例","done":true},{"id":"tx","text":"回复邮件","done":false}]}""");

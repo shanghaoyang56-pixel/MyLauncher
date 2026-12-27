@@ -536,6 +536,7 @@ public partial class MainWindow
             Select(0);
             return;
         }
+        _app.SyncClipboard(); // 界面单独一个进程时，剪贴板历史在托盘进程里
         var clips = _hub.Clipboard.Search(filter, 12);
         if (clips.Count == 0)
             AddResult(Badge(Icons.Search), filter.Length == 0 ? "还没有记下复制过的文字，复制点什么再来看" : $"剪贴板历史里没有“{filter}”", "", _ => { });

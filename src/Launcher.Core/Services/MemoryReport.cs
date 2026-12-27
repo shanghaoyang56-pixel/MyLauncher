@@ -10,8 +10,10 @@ public sealed record MemorySample(DateTime At, long WorkingSet, long Private, lo
 public sealed class MemoryReport
 {
     public required MemorySample Now { get; init; }
-    /// <summary>上一次窗口收起、回收完之后量的，常驻托盘时就是这个数。</summary>
+    /// <summary>上一次窗口收起、回收完之后量的，常驻托盘时就是这个数（界面和托盘在同一个进程时用）。</summary>
     public MemorySample? Idle { get; init; }
+    /// <summary>界面单独一个进程时，托盘进程现在的内存；这时 Now 是界面进程的。</summary>
+    public MemorySample? Tray { get; init; }
     public bool WindowOpen { get; init; }
     public int Items { get; init; }
     public int StartMenuItems { get; init; }
@@ -36,12 +38,21 @@ public sealed class MemoryReport
     public IReadOnlyList<(string Name, string Value)> Rows()
     {
         var rows = new List<(string, string)>();
-        if (Idle is { } idle)
-            rows.Add(("收起后（常驻）", $"{Mb(idle.WorkingSet)}，程序自己用 {Mb(idle.Managed)}"));
+        if (Tray is { } tray)
+        {
+            rows.Add(("托盘进程（常驻）", $"{Mb(tray.WorkingSet)}，程序自己用 {Mb(tray.Managed)}"));
+            rows.Add(("界面进程（收起后退出）", $"{Mb(Now.WorkingSet)}，程序自己用 {Mb(Now.Managed)}"));
+            rows.Add(("专用内存", $"托盘 {Mb(tray.Private)}，界面 {Mb(Now.Private)}"));
+        }
         else
-            rows.Add(("收起后（常驻）", "还没量到，窗口收起后大约 50 秒会量一次"));
-        rows.Add((WindowOpen ? "现在（窗口开着）" : "现在", $"{Mb(Now.WorkingSet)}，程序自己用 {Mb(Now.Managed)}"));
-        rows.Add(("专用内存", Mb(Now.Private)));
+        {
+            if (Idle is { } idle)
+                rows.Add(("收起后（常驻）", $"{Mb(idle.WorkingSet)}，程序自己用 {Mb(idle.Managed)}"));
+            else
+                rows.Add(("收起后（常驻）", "还没量到，窗口收起后大约 50 秒会量一次"));
+            rows.Add((WindowOpen ? "现在（窗口开着）" : "现在", $"{Mb(Now.WorkingSet)}，程序自己用 {Mb(Now.Managed)}"));
+            rows.Add(("专用内存", Mb(Now.Private)));
+        }
         rows.Add(("条目", $"{Items} 个，开始菜单 {StartMenuItems} 个"));
         rows.Add(("剪贴板历史", $"{ClipboardItems} 条，{ClipboardChars:N0} 字"));
         rows.Add(("任务", $"{Tasks} 个"));

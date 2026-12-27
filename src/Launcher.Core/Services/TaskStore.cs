@@ -10,7 +10,8 @@ public sealed class TaskStore
     private readonly object _gate = new();
     private readonly string _path;
     private readonly Func<DateTime> _now;
-    private readonly List<TaskItem> _tasks;
+    private List<TaskItem> _tasks;
+    private (DateTime, long) _stamp;
 
     public string FilePath => _path;
 
@@ -22,6 +23,49 @@ public sealed class TaskStore
         _path = Path.Combine(dataDirectory, "tasks.json");
         _now = now ?? (() => DateTime.Now);
         _tasks = Load(dataDirectory);
+        _stamp = Stamp();
+    }
+
+    // ---------- 和别的进程同步 ----------
+    // 界面和托盘是两个进程，各有一份任务在内存里。每次读写前看一眼 tasks.json 有没有被另一边改过，
+    // 改过就先重新读进来，免得用旧的那份把对方的改动覆盖掉。
+
+    private (DateTime, long) Stamp()
+    {
+        try
+        {
+            var f = new FileInfo(_path);
+            return f.Exists ? (f.LastWriteTimeUtc, f.Length) : (default, 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return _stamp; }
+    }
+
+    /// <summary>在锁里调用。文件被别人改过就重新读，返回是否读了。</summary>
+    private bool SyncLocked()
+    {
+        var now = Stamp();
+        if (now == _stamp) return false;
+        _stamp = now;
+        if (now.Item2 == 0) return false;
+        try
+        {
+            var tasks = JsonSerializer.Deserialize(File.ReadAllText(_path), LauncherJson.Default.TaskFile)?.Tasks;
+            if (tasks is null) return false;
+            tasks.RemoveAll(t => t is null || string.IsNullOrEmpty(t.Id));
+            foreach (var t in tasks) { t.Tags ??= []; t.Steps ??= []; }
+            _tasks = tasks;
+            return true;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return false; } // 对方正写到一半，下次再读
+    }
+
+    /// <summary>另一个进程改过任务就重新读，并通知界面。</summary>
+    public bool Refresh()
+    {
+        bool changed;
+        lock (_gate) changed = SyncLocked();
+        if (changed) Changed?.Invoke();
+        return changed;
     }
 
     public DateTime Now => _now();
@@ -71,12 +115,12 @@ public sealed class TaskStore
 
     public IReadOnlyList<TaskItem> All()
     {
-        lock (_gate) return _tasks.Where(t => t.Deleted is null).Select(Clone).ToList();
+        lock (_gate) { SyncLocked(); return _tasks.Where(t => t.Deleted is null).Select(Clone).ToList(); }
     }
 
     public TaskItem? Get(string? id)
     {
-        lock (_gate) return Find(id) is { } t ? Clone(t) : null;
+        lock (_gate) { SyncLocked(); return Find(id) is { } t ? Clone(t) : null; }
     }
 
     /// <summary>view：today（含逾期和进行中）/ waiting（等用户决定）/ upcoming / open / done / all / deleted</summary>
@@ -86,6 +130,7 @@ public sealed class TaskStore
         var today = DateOnly.FromDateTime(now);
         lock (_gate)
         {
+            SyncLocked();
             IEnumerable<TaskItem> q = _tasks.Where(t => t.Deleted is not null == (view == "deleted"));
             q = view switch
             {
@@ -118,7 +163,7 @@ public sealed class TaskStore
 
     public int CompletedSince(DateTime since)
     {
-        lock (_gate) return _tasks.Count(t => t.Deleted is null && t.IsDone && t.Completed >= since);
+        lock (_gate) { SyncLocked(); return _tasks.Count(t => t.Deleted is null && t.IsDone && t.Completed >= since); }
     }
 
     // ---------- 修改 ----------
@@ -129,6 +174,7 @@ public sealed class TaskStore
         var t = Clone(draft);
         lock (_gate)
         {
+            SyncLocked();
             t.Id = NewId(_tasks);
             t.Created = _now();
             t.Deleted = null;
@@ -147,6 +193,7 @@ public sealed class TaskStore
         TaskItem copy;
         lock (_gate)
         {
+            SyncLocked();
             var i = _tasks.FindIndex(t => t.Id == id && t.Deleted is null);
             if (i < 0) return null;
             var before = _tasks[i];
@@ -187,6 +234,7 @@ public sealed class TaskStore
     {
         lock (_gate)
         {
+            SyncLocked();
             var t = _tasks.Find(x => x.Id == id && x.Deleted is null == deleted);
             if (t is null) return false;
             t.Deleted = deleted ? _now() : null;
@@ -202,6 +250,7 @@ public sealed class TaskStore
         var now = _now();
         lock (_gate)
         {
+            SyncLocked();
             var due = _tasks.Where(t => t.Deleted is null && !t.IsDone && t.DueAt is { } at && at <= now &&
                                         at > now.AddHours(-12) && t.Reminded != at).ToList();
             if (due.Count == 0) return [];
@@ -220,6 +269,7 @@ public sealed class TaskStore
         var now = _now();
         lock (_gate)
         {
+            SyncLocked();
             DateTime? next = null;
             foreach (var t in _tasks)
             {
@@ -259,8 +309,11 @@ public sealed class TaskStore
         }
     }
 
-    private void Save() =>
+    private void Save()
+    {
         ConfigService.WriteAtomic(_path, JsonSerializer.Serialize(new TaskFile { Tasks = _tasks }, Relaxed.TaskFile));
+        _stamp = Stamp();
+    }
 
     /// <summary>中文不转成 \uXXXX，方便直接打开看。</summary>
     private static readonly LauncherJson Relaxed = new(new JsonSerializerOptions(LauncherJson.Default.Options)

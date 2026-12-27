@@ -103,6 +103,30 @@ public sealed class UsageAndStartMenuTests : IDisposable
     }
 
     [Fact]
+    public void UsageFromBothProcessesAddsUp()
+    {
+        var ui = new UsageStore(_dir, () => _now);
+        var tray = new UsageStore(_dir, () => _now);
+        ui.Record("wechat");
+        tray.Record("wechat"); // 托盘进程记之前先读到界面进程记的那次
+        ui.Refresh();
+        Assert.Equal(2, ui.Count("wechat"));
+    }
+
+    [Fact]
+    public void ClipboardReplaceAllDoesNotReportRemovals()
+    {
+        var h = new ClipboardHistory(_dir);
+        var removed = new List<string?>();
+        h.RemovedByUser += removed.Add;
+        h.ReplaceAll([new("a", _now), new("b", _now)]);
+        Assert.Equal(2, h.Items.Count);
+        h.Remove("a");
+        h.Clear();
+        Assert.Equal(["a", null], removed);
+    }
+
+    [Fact]
     public void BrokenUsageFileStartsEmpty()
     {
         File.WriteAllText(Path.Combine(_dir, "usage.json"), "{oops");

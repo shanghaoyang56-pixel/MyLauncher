@@ -53,6 +53,9 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
         _server = null;
     }
 
+    /// <summary>令牌在别的进程里换过了，下次用时重新从文件读。</summary>
+    public void ForgetToken() => _token = "";
+
     public void ResetToken()
     {
         File.Delete(TokenPath);

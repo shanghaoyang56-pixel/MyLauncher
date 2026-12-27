@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Windows.Threading;
 using Launcher.App.Hotkeys;
@@ -12,18 +13,32 @@ namespace Launcher.App;
 
 /// <summary>
 /// 程序入口：单实例、托盘、全局热键、本机接口、任务提醒、配置热重载。
-/// 平时只留这些，窗口在呼出时才创建，收起 20 秒后关掉并把内存还给系统。
+/// 默认分成两个进程（settings.separateUiProcess）：
+/// - 托盘进程：常驻，只管托盘、热键、剪贴板历史、提醒和 AI 接口，不加载界面，按热键时拉起界面进程；
+/// - 界面进程（带 --ui 启动）：只管窗口，收起 20 秒后整个退出，界面框架占的内存随进程一起还给系统。
+/// 关掉这个设置就回到一个进程：窗口在呼出时才创建，收起 20 秒后关掉并回收内存。
 /// </summary>
 public partial class App : Application
 {
     private const string MutexName = @"Local\MyLauncher.SingleInstance";
     private const string ShowEventName = @"Local\MyLauncher.ShowPanel";
+    private const string UiMutexName = @"Local\MyLauncher.UiProcess";
+
+    /// <summary>这个进程在做什么。</summary>
+    private enum Role { Single, Tray, Ui }
+    private Role _role = Role.Single;
+    /// <summary>界面在单独的进程里（这个进程是托盘或界面）。</summary>
+    public bool SeparateUi => _role != Role.Single;
+    private ProcessLink.Server? _link;
+    private Mutex? _uiMutex;
+    private Process? _uiProcess;
+    private JsonObject? _pendingUi; // 托盘进程：界面进程还没起来时，先记下要它做什么
 
     private Mutex? _mutex;
     private EventWaitHandle? _showEvent;
     private RegisteredWaitHandle? _showWait;
-    private TrayIcon _tray = null!;
-    private HotkeyManager _hotkeys = null!;
+    private TrayIcon? _tray;
+    private HotkeyManager? _hotkeys;
     private FileSystemWatcher? _watcher;
     private DispatcherTimer _reload = null!;
     private DispatcherTimer _release = null!;
@@ -48,10 +63,14 @@ public partial class App : Application
         // 小窗几乎是静态画面，不用显卡渲染：省掉加载显卡驱动和显存缓冲的几十 MB
         RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
 
+        if (e.Args.Contains("--ui")) { StartUiProcess(); return; }
+
         // 单实例：已经在运行时，通知它呼出面板，然后自己退出
         _mutex = new Mutex(true, MutexName, out var isFirst);
         if (!isFirst)
         {
+            // 这个新进程是用户刚点开的，有权把窗口放到前台；先把这个权转出去，常驻的那个才能把界面放到最前面
+            NativeMethods.AllowSetForegroundWindow(NativeMethods.ASFW_ANY);
             try { using var signal = EventWaitHandle.OpenExisting(ShowEventName); signal.Set(); }
             catch (WaitHandleCannotBeOpenedException) { }
             _mutex.Dispose();
@@ -95,10 +114,16 @@ public partial class App : Application
         _reminders = Timer(60, Remind);
         Hub.Tasks.Changed += () => OnUi(ScheduleReminders);
         _tray.ClockChanged += () => OnUi(ScheduleReminders);
+        // 接口改了任务，告诉界面进程（开着的话）重新读
+        Hub.Tasks.Changed += () => OnUi(() => { if (_role == Role.Tray && _uiReady) ProcessLink.Post(ProcessLink.UiPipe, new JsonObject { ["op"] = "tasks-changed" }); });
 
         ReloadConfig(showSuccess: false, isStartup: true);
         WatchConfigFile();
         ScheduleReminders();
+        _role = Hub.Config.Settings.SeparateUiProcess ? Role.Tray : Role.Single;
+        if (_role == Role.Tray)
+            _link = new ProcessLink.Server(ProcessLink.TrayPipe,
+                req => Dispatcher.Invoke(() => FromUi(req), DispatcherPriority.Normal, CancellationToken.None, TimeSpan.FromSeconds(3)));
         _release.Start(); // 启动用过的内存也收一次
 
         if (e.Args.Contains("--show")) ShowPanel();
@@ -121,16 +146,25 @@ public partial class App : Application
 
     private void TogglePanel()
     {
+        if (_role == Role.Tray) { SendToUi(new JsonObject { ["op"] = "toggle" }); return; }
         if (_window is { IsVisible: true, IsActive: true }) HidePanel();
         else ShowPanel();
     }
 
     public void ShowPanel(string? page = null)
     {
+        if (_role == Role.Tray) { SendToUi(new JsonObject { ["op"] = "show", ["page"] = page }); return; }
         // 点托盘图标时窗口会先因为失去焦点收起，这一下应该算“收起”，不再弹出来
         if (page is null && _window is { IsVisible: false } && DateTime.UtcNow - _hiddenAt < TimeSpan.FromMilliseconds(250)) return;
         _release.Stop();
-        RememberPrevious();
+        if (_role != Role.Ui) RememberPrevious(); // 界面进程里由托盘进程记下呼出前的窗口，跟着请求一起给过来
+        if (_role == Role.Ui)
+        {
+            // 托盘进程那边可能改过任务、记过次数、复制过东西
+            Hub.Tasks.Refresh();
+            Hub.Usage.Refresh();
+            SyncClipboard(force: true);
+        }
         if (Hub.Config.Settings.IndexStartMenu) StartMenu.RefreshIfStale();
         if (_window is null)
         {
@@ -150,6 +184,11 @@ public partial class App : Application
     /// </summary>
     private async void QuickAsk()
     {
+        if (_role == Role.Tray && _uiReady && _uiProcess is { HasExited: false } ui && ForegroundProcess() == ui.Id)
+        {
+            SendToUi(new JsonObject { ["op"] = "ask" }); // 界面已经在前台：直接进提问
+            return;
+        }
         if (_window is { IsVisible: true, IsActive: true }) { _window.StartAsk(null); return; }
         RememberPrevious();
         string? selected = null;
@@ -176,8 +215,15 @@ public partial class App : Application
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        if (_role == Role.Tray) { SendToUi(new JsonObject { ["op"] = "ask", ["text"] = selected }); return; }
         ShowPanel();
         _window?.StartAsk(selected);
+    }
+
+    private static int ForegroundProcess()
+    {
+        NativeMethods.GetWindowThreadProcessId(NativeMethods.GetForegroundWindow(), out var pid);
+        return (int)pid;
     }
 
     private static bool Down(int vk) => (NativeMethods.GetAsyncKeyState(vk) & 0x8000) != 0;
@@ -186,7 +232,7 @@ public partial class App : Application
     {
         var fg = NativeMethods.GetForegroundWindow();
         NativeMethods.GetWindowThreadProcessId(fg, out var pid);
-        if (fg != IntPtr.Zero && pid != Environment.ProcessId) _previous = fg;
+        if (fg != IntPtr.Zero && pid != Environment.ProcessId && (_uiProcess is not { HasExited: false } ui || pid != ui.Id)) _previous = fg;
     }
 
     /// <summary>收起工作台，回到呼出前的窗口，按一下 Ctrl+V。前一个窗口没了就只复制。</summary>
@@ -212,6 +258,7 @@ public partial class App : Application
     private void ApplyFeatures()
     {
         var s = Hub.Config.Settings;
+        if (_role == Role.Ui) return; // 剪贴板由托盘进程记，界面进程用的时候去要
         if (_clipboard is not null) _clipboard.Enabled = s.ClipboardHistory;
         if (!s.ClipboardHistory && Hub.Clipboard.Items.Count > 0) Hub.Clipboard.Clear(); // 关掉记录就把记下的也清掉
         Hub.Clipboard.SetPersist(s.ClipboardHistory && s.KeepClipboardHistory);
@@ -222,6 +269,13 @@ public partial class App : Application
     {
         ShowPanel("tasks");
         _window?.GoToTasks();
+    }
+
+    private void ShowPlan(string taskId)
+    {
+        if (_role == Role.Tray) { SendToUi(new JsonObject { ["op"] = "show", ["page"] = "tasks", ["plan"] = taskId }); return; }
+        ShowPanel("tasks");
+        _window?.OpenPlan(taskId);
     }
 
     public void HidePanel()
@@ -237,6 +291,7 @@ public partial class App : Application
     private void ReleaseWindow()
     {
         if (_window is { IsVisible: true }) return;
+        if (_role == Role.Ui) { ExitUiProcess(); return; }
         if (_window is { } w)
         {
             _lastPage = w.CurrentPage;
@@ -270,6 +325,259 @@ public partial class App : Application
         if (_window is null) IdleSample = Sample();
     });
 
+    // ---------- 两个进程：托盘这边 ----------
+
+    private bool _uiReady;       // 界面进程已经起来、打过招呼，现在能直接说话（说了再见就不算）
+    private bool _uiGreeted;     // 这个界面进程打过招呼没有（说了再见也算打过）
+    private int _uiQuickExits;   // 界面进程没打招呼就退了几次，太多就改回单进程
+
+    /// <summary>托盘进程：让界面进程做事。界面进程没开就拉起来，开着就直接说。</summary>
+    private void SendToUi(JsonObject request)
+    {
+        RememberPrevious();
+        request["previous"] = _previous.ToInt64();
+        // 托盘刚收到热键或点击，有权把窗口放到前台；把这个权转给界面进程
+        NativeMethods.AllowSetForegroundWindow(NativeMethods.ASFW_ANY);
+        if (_uiProcess is { HasExited: false })
+        {
+            if (!_uiReady) { _pendingUi = request; return; } // 还在启动，打招呼时再给它
+            var line = request.ToJsonString();
+            _ = Task.Run(() =>
+            {
+                if (ProcessLink.Call(ProcessLink.UiPipe, request) is not null) return;
+                // 没说上（界面进程正在退出）：记下来，等它退完再拉一个新的
+                Dispatcher.BeginInvoke(() =>
+                {
+                    _pendingUi = JsonNode.Parse(line) as JsonObject;
+                    if (_uiProcess is not { HasExited: false }) SpawnUi();
+                });
+            });
+            return;
+        }
+        _pendingUi = request;
+        SpawnUi();
+    }
+
+    private void SpawnUi()
+    {
+        if (_uiProcess is { HasExited: false }) return;
+        try
+        {
+            var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--ui") { UseShellExecute = false })
+                    ?? throw new InvalidOperationException("没能启动界面进程");
+            p.EnableRaisingEvents = true;
+            p.Exited += (_, _) => Dispatcher.BeginInvoke(() => OnUiExited(p));
+            _uiProcess = p;
+            _uiReady = false;
+            _uiGreeted = false;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            _pendingUi = null;
+            FallBackToSingle("界面进程打不开：" + ex.Message);
+        }
+    }
+
+    private void OnUiExited(Process p)
+    {
+        if (!ReferenceEquals(p, _uiProcess)) { p.Dispose(); return; }
+        var greeted = _uiGreeted;
+        _uiProcess = null;
+        _uiReady = false;
+        p.Dispose();
+        if (!greeted && ++_uiQuickExits >= 3) { FallBackToSingle("界面进程连着几次没打开"); return; }
+        if (_pendingUi is not null) SpawnUi();
+    }
+
+    /// <summary>界面进程起不来时，这次运行先改回一个进程，至少能用。</summary>
+    private void FallBackToSingle(string why)
+    {
+        _role = Role.Single;
+        _link?.Dispose();
+        _link = null;
+        var pending = _pendingUi;
+        _pendingUi = null;
+        Balloon("界面先在托盘进程里打开", why + "。这次先用一个进程，可以在设置的“启动和收起”里关掉“界面单独一个进程”。", isError: true);
+        ShowPanel((string?)pending?["page"]);
+    }
+
+    /// <summary>托盘进程：界面进程问过来的事。在托盘的界面线程上执行。</summary>
+    private JsonObject? FromUi(JsonObject req)
+    {
+        switch ((string?)req["op"])
+        {
+            case "hello":
+                _uiReady = true;
+                _uiGreeted = true;
+                _uiQuickExits = 0;
+                var request = _pendingUi ?? new JsonObject { ["op"] = "show", ["previous"] = _previous.ToInt64() };
+                _pendingUi = null;
+                return new JsonObject { ["request"] = JsonNode.Parse(request.ToJsonString()), ["lastPage"] = _lastPage };
+            case "bye":
+                _uiReady = false; // 它要退了，之后的请求先记着，等它退完再拉新的
+                _lastPage = (string?)req["page"];
+                return null;
+            case "clips":
+                var clips = new JsonArray();
+                foreach (var c in Hub.Clipboard.Items) clips.Add(new JsonObject { ["t"] = c.Text, ["at"] = c.At.ToString("O") });
+                return new JsonObject { ["clips"] = clips };
+            case "clip-remove":
+                if ((string?)req["text"] is { } text) Hub.Clipboard.Remove(text);
+                return null;
+            case "clip-clear":
+                Hub.Clipboard.Clear();
+                return null;
+            case "notify":
+                Balloon((string?)req["title"] ?? "", (string?)req["text"] ?? "", req["error"]?.GetValue<bool>() == true,
+                    page: (string?)req["page"], plan: (string?)req["plan"]);
+                return null;
+            case "tasks-changed":
+                if (Hub.Tasks.Refresh() is false) ScheduleReminders(); // 读到了新的会通过 Changed 重排提醒
+                return null;
+            case "apply-api":
+                if (ChangedOutside()) ReloadConfig(showSuccess: false); else ApplyApi();
+                return ApiJson();
+            case "api":
+                return ApiJson();
+            case "reset-token":
+                Api.ResetToken();
+                return ApiJson();
+            case "memory":
+                var m = Sample();
+                using (var me = Process.GetCurrentProcess())
+                    return new JsonObject
+                    {
+                        ["ws"] = m.WorkingSet, ["private"] = m.Private, ["managed"] = m.Managed, ["committed"] = m.Committed,
+                        ["clips"] = Hub.Clipboard.Items.Count, ["chars"] = Hub.Clipboard.Items.Sum(c => (long)c.Text.Length),
+                        ["threads"] = me.Threads.Count, ["handles"] = me.HandleCount,
+                        ["uptime"] = (DateTime.Now - me.StartTime).TotalSeconds,
+                    };
+            default:
+                return new JsonObject { ["error"] = "不认识的请求" };
+        }
+    }
+
+    private JsonObject ApiJson() => new() { ["running"] = Api.Running, ["port"] = Api.Port, ["error"] = Api.Error };
+
+    // ---------- 两个进程：界面这边 ----------
+
+    private void StartUiProcess()
+    {
+        _role = Role.Ui;
+        _uiMutex = new Mutex(false, UiMutexName);
+        bool owns;
+        try { owns = _uiMutex.WaitOne(TimeSpan.FromSeconds(5)); } // 上一个界面进程可能还在退
+        catch (AbandonedMutexException) { owns = true; }
+        if (!owns) { _uiMutex.Dispose(); _uiMutex = null; Shutdown(); return; }
+
+        DispatcherUnhandledException += (_, args) =>
+        {
+            Balloon("MyLauncher 出错了", args.Exception.Message, isError: true);
+            args.Handled = true;
+        };
+        Hub = new LauncherHub(new ConfigService());
+        IconFiles = new IconService(Hub.ConfigFile.DataDirectory);
+        Api = new ApiServer(Hub); // 只用来读令牌，接口在托盘进程里开
+        Hub.ConfigChanged += () => OnUi(() => _window?.Refresh());
+        Hub.Tasks.Changed += () => OnUi(() => _window?.RefreshTasks());
+        Hub.Tasks.Changed += () => ProcessLink.Post(ProcessLink.TrayPipe, new JsonObject { ["op"] = "tasks-changed" });
+        Hub.Scripts.Changed += run => OnUi(() => OnScriptChanged(run));
+        Hub.NotifyRequested += (title, text) => OnUi(() => Balloon(title, text));
+        IconFiles.IconReady += id => OnUi(() => _window?.OnIconReady(id));
+        Hub.Clipboard.RemovedByUser += text => ProcessLink.Post(ProcessLink.TrayPipe,
+            text is null ? new JsonObject { ["op"] = "clip-clear" } : new JsonObject { ["op"] = "clip-remove", ["text"] = text });
+        _release = Timer(20, () => { _release.Stop(); ReleaseWindow(); });
+
+        try { Hub.Reload(); }
+        catch (ConfigException) { Hub.UseFallback(ConfigService.Parse(DefaultConfig.Json).Config); } // 配置出错由托盘进程提示
+        WatchConfigFile();
+
+        var hello = ProcessLink.Call(ProcessLink.TrayPipe, new JsonObject { ["op"] = "hello", ["pid"] = Environment.ProcessId }, 3000);
+        _lastPage = (string?)hello?["lastPage"];
+        // 打完招呼再开始听，免得同一个请求从两条路各来一次
+        _link = new ProcessLink.Server(ProcessLink.UiPipe, FromTray);
+        HandleUiRequest(hello?["request"] as JsonObject ?? new JsonObject { ["op"] = "show" });
+        if (_window is not { IsVisible: true }) _release.Start(); // 万一什么都没显示，也按收起算，20 秒后退出
+    }
+
+    /// <summary>界面进程：托盘进程说过来的事。在管道线程上收到，回界面线程做。</summary>
+    private JsonObject? FromTray(JsonObject req)
+    {
+        var copy = JsonNode.Parse(req.ToJsonString()) as JsonObject ?? new JsonObject();
+        Dispatcher.BeginInvoke(() => HandleUiRequest(copy));
+        return null;
+    }
+
+    private void HandleUiRequest(JsonObject req)
+    {
+        if (req["previous"] is JsonValue v && v.TryGetValue<long>(out var h) && h != 0) _previous = new IntPtr(h);
+        switch ((string?)req["op"])
+        {
+            case "quit":
+                Hub.Scripts.StopAll();
+                Shutdown();
+                break;
+            case "toggle":
+                TogglePanel();
+                break;
+            case "ask":
+                var text = (string?)req["text"];
+                if (text is null && _window is { IsVisible: true, IsActive: true }) { _window.StartAsk(null); break; }
+                ShowPanel();
+                _window?.StartAsk(text);
+                break;
+            case "tasks-changed":
+                Hub.Tasks.Refresh();
+                break;
+            default: // show
+                var page = (string?)req["page"];
+                ShowPanel(page);
+                if ((string?)req["plan"] is { } plan) _window?.OpenPlan(plan);
+                else if (page == "tasks") _window?.GoToTasks();
+                break;
+        }
+    }
+
+    /// <summary>界面进程收起 20 秒后整个退出；还有脚本在跑就等跑完。</summary>
+    private void ExitUiProcess()
+    {
+        if (Hub.Scripts.Runs.Any(r => r.Running)) { _release.Start(); return; }
+        if (_window is { } w) _lastPage = w.CurrentPage;
+        ProcessLink.Call(ProcessLink.TrayPipe, new JsonObject { ["op"] = "bye", ["page"] = _lastPage }, 1000);
+        _link?.Dispose();
+        _link = null;
+        Shutdown();
+    }
+
+    private DateTime _clipsSyncedAt;
+
+    /// <summary>界面进程：剪贴板历史在托盘进程里，用之前去拿一份（两秒内不重复拿）。</summary>
+    public void SyncClipboard(bool force = false)
+    {
+        if (_role != Role.Ui) return;
+        if (!force && DateTime.UtcNow - _clipsSyncedAt < TimeSpan.FromSeconds(2)) return;
+        _clipsSyncedAt = DateTime.UtcNow;
+        if (ProcessLink.Call(ProcessLink.TrayPipe, new JsonObject { ["op"] = "clips" })?["clips"] is not JsonArray list) return;
+        Hub.Clipboard.ReplaceAll(list.OfType<JsonObject>().Select(o => new ClipboardHistory.Clip(
+            (string?)o["t"] ?? "",
+            DateTime.TryParse((string?)o["at"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at : DateTime.Now)));
+    }
+
+    /// <summary>AI 接口现在开着没有。界面进程去问托盘进程。</summary>
+    public (bool Running, int Port, string? Error) ApiStatus()
+    {
+        if (_role != Role.Ui) return (Api.Running, Api.Port, Api.Error);
+        var r = ProcessLink.Call(ProcessLink.TrayPipe, new JsonObject { ["op"] = "api" });
+        if (r is null) return (false, 0, "托盘进程没有响应");
+        return (r["running"]?.GetValue<bool>() == true, r["port"]?.GetValue<int>() ?? 0, (string?)r["error"]);
+    }
+
+    public void ResetApiToken()
+    {
+        if (_role == Role.Ui) { ProcessLink.Call(ProcessLink.TrayPipe, new JsonObject { ["op"] = "reset-token" }); Api.ForgetToken(); }
+        else Api.ResetToken();
+    }
+
     // ---------- 内存明细 ----------
 
     /// <summary>上一次窗口收起、回收完以后量的内存，常驻托盘时就是这个数。</summary>
@@ -290,15 +598,26 @@ public partial class App : Application
         using var me = System.Diagnostics.Process.GetCurrentProcess();
         var clips = Hub.Clipboard.Items;
         var (iconFiles, iconBytes) = IconFiles.CacheSize();
+        MemorySample? tray = null;
+        int clipCount = clips.Count;
+        long clipChars = clips.Sum(c => (long)c.Text.Length);
+        if (_role == Role.Ui && ProcessLink.Call(ProcessLink.TrayPipe, new JsonObject { ["op"] = "memory" }) is { } t && t["ws"] is not null)
+        {
+            static long L(JsonNode? n) => n?.GetValue<long>() ?? 0;
+            tray = new MemorySample(DateTime.Now, L(t["ws"]), L(t["private"]), L(t["managed"]), L(t["committed"]));
+            clipCount = (int)L(t["clips"]);
+            clipChars = L(t["chars"]);
+        }
         return new MemoryReport
         {
             Now = Sample(),
             Idle = IdleSample,
+            Tray = tray,
             WindowOpen = _window is { IsVisible: true },
             Items = Hub.Config.Items.Count,
             StartMenuItems = StartMenu.Count,
-            ClipboardItems = clips.Count,
-            ClipboardChars = clips.Sum(c => (long)c.Text.Length),
+            ClipboardItems = clipCount,
+            ClipboardChars = clipChars,
             Tasks = Hub.Tasks.All().Count,
             IconFiles = iconFiles,
             IconBytes = iconBytes,
@@ -328,10 +647,16 @@ public partial class App : Application
 
     // ---------- 通知 ----------
 
-    public void Balloon(string title, string text, bool isError = false, Action? click = null)
+    public void Balloon(string title, string text, bool isError = false, Action? click = null, string? page = null, string? plan = null)
     {
-        _onBalloon = click ?? (() => ShowPanel());
-        _tray.ShowBalloon(title, text, isError);
+        if (_role == Role.Ui)
+        {
+            // 通知从托盘弹，点一下由托盘进程把界面叫回来
+            ProcessLink.Post(ProcessLink.TrayPipe, new JsonObject { ["op"] = "notify", ["title"] = title, ["text"] = text, ["error"] = isError, ["page"] = page, ["plan"] = plan });
+            return;
+        }
+        _onBalloon = click ?? (plan is not null ? () => ShowPlan(plan) : page == "tasks" ? ShowTasks : () => ShowPanel());
+        _tray?.ShowBalloon(title, text, isError);
     }
 
     /// <summary>最长隔多久醒一次兜底（计时器在睡眠里可能停表），平时按下一条提醒的时间醒。</summary>
@@ -366,7 +691,7 @@ public partial class App : Application
             var taskId = run.ItemId[PlanService.RunPrefix.Length..].Split(':')[0];
             if (_window is { IsVisible: true } open) { open.RefreshRunSheet(); open.RefreshTasks(); }
             else if (!run.Running && !run.Stopped)
-                Balloon(run.ExitCode == 0 ? "有一步等你决定" : "AI 运行失败", run.Name, run.ExitCode != 0, click: () => { ShowPanel("tasks"); _window?.OpenPlan(taskId); });
+                Balloon(run.ExitCode == 0 ? "有一步等你决定" : "AI 运行失败", run.Name, run.ExitCode != 0, plan: taskId);
             return;
         }
         if (_window is { IsVisible: true } w) w.RefreshRunSheet();
@@ -382,6 +707,12 @@ public partial class App : Application
     /// <summary>读取 config.json 并刷新界面、热键和接口。JSON 写错时保留上一次能用的配置。</summary>
     private void ReloadConfig(bool showSuccess, bool isStartup = false)
     {
+        if (_role == Role.Ui)
+        {
+            // 热键、接口和配置出错的提示都归托盘进程，界面进程只换成新配置
+            try { Hub.Reload(); } catch (ConfigException) { }
+            return;
+        }
         ConfigLoadResult result;
         try { result = Hub.Reload(); }
         catch (ConfigException ex)
@@ -405,6 +736,7 @@ public partial class App : Application
 
     public void ApplyApi()
     {
+        if (_role == Role.Ui) { ProcessLink.Call(ProcessLink.TrayPipe, new JsonObject { ["op"] = "apply-api" }); return; }
         var s = Hub.Config.Settings.Api;
         var before = Api.Error;
         Api.Apply(s.Enabled, s.Port);
@@ -413,6 +745,7 @@ public partial class App : Application
 
     private void RegisterHotkey(string hotkey, bool notify)
     {
+        if (_hotkeys is null || _tray is null) return;
         var ask = Hub.Config.Settings.Hotkeys.QuickAsk?.Trim() ?? "";
         if (string.Equals(hotkey, _hotkey, StringComparison.OrdinalIgnoreCase) && string.Equals(ask, _askHotkey, StringComparison.OrdinalIgnoreCase)) return;
         _hotkeys.UnregisterAll();
@@ -472,6 +805,10 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // 托盘退出时让界面进程也退出
+        if (_role == Role.Tray && _uiProcess is { HasExited: false }) ProcessLink.Call(ProcessLink.UiPipe, new JsonObject { ["op"] = "quit" }, 800);
+        _link?.Dispose();
+        if (_uiMutex is not null) { try { _uiMutex.ReleaseMutex(); } catch (ApplicationException) { } _uiMutex.Dispose(); }
         _watcher?.Dispose();
         Api?.Dispose();
         Hub?.Scripts.StopAll();

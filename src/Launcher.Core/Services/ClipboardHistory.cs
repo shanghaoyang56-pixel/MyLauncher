@@ -21,6 +21,8 @@ public sealed class ClipboardHistory
 
     public string FilePath { get; }
     public event Action? Changed;
+    /// <summary>用户在界面里删了一条（参数是那条文字）或清空（参数是 null）。界面进程用它告诉托盘进程。</summary>
+    public event Action<string?>? RemovedByUser;
 
     private static JsonTypeInfo<List<Clip>> Info => (JsonTypeInfo<List<Clip>>)LauncherJson.Default.GetTypeInfo(typeof(List<Clip>))!;
 
@@ -84,11 +86,24 @@ public sealed class ClipboardHistory
     {
         lock (_gate) { _clips.RemoveAll(c => c.Text == text); Save(); }
         Changed?.Invoke();
+        RemovedByUser?.Invoke(text);
     }
 
     public void Clear()
     {
         lock (_gate) { _clips.Clear(); Save(); }
+        Changed?.Invoke();
+        RemovedByUser?.Invoke(null);
+    }
+
+    /// <summary>整份换成另一个进程记下的（界面进程从托盘进程拿）。不存盘，不触发 RemovedByUser。</summary>
+    public void ReplaceAll(IEnumerable<Clip> clips)
+    {
+        lock (_gate)
+        {
+            _clips.Clear();
+            _clips.AddRange(clips.Where(c => !string.IsNullOrEmpty(c.Text)).Take(MaxItems));
+        }
         Changed?.Invoke();
     }
 

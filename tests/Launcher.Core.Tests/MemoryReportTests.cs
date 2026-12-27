@@ -33,4 +33,13 @@ public class MemoryReportTests
         Assert.Equal("0.5 MB", MemoryReport.Mb(524288));
         Assert.Equal("0.0 MB", MemoryReport.Mb(-1363148)); // 读数出错时不显示负数
     }
+
+    [Fact]
+    public void SeparateProcessesShowBoth()
+    {
+        var text = new MemoryReport { Now = S(70, 4), Tray = S(12, 1.5) }.ToText();
+        Assert.Contains("托盘进程（常驻）：12 MB，程序自己用 1.5 MB", text);
+        Assert.Contains("界面进程（收起后退出）：70 MB", text);
+        Assert.DoesNotContain("收起后（常驻）", text);
+    }
 }

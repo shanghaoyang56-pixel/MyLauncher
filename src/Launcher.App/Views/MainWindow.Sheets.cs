@@ -807,13 +807,14 @@ public partial class MainWindow
         dim.KeyUp += (_, _) => SaveDim();
 
         // AI 接口
-        var api = _app.Api;
+        var api = _app.Api; // 令牌从文件读；开没开着问 ApiStatus（界面单独一个进程时接口在托盘进程里）
         TextBox Value() => new() { Style = Ui.Style("RowInput"), IsReadOnly = true, FontFamily = Palette.Mono, FontSize = 12 };
         TextBox apiUrl = Value(), mcpUrl = Value();
         void ApiState()
         {
-            apiUrl.Text = api.Running ? $"http://127.0.0.1:{api.Port}/api" : api.Error ?? "已关闭";
-            mcpUrl.Text = api.Running ? $"http://127.0.0.1:{api.Port}/mcp" : "已关闭";
+            var (running, port, error) = _app.ApiStatus();
+            apiUrl.Text = running ? $"http://127.0.0.1:{port}/api" : error ?? "已关闭";
+            mcpUrl.Text = running ? $"http://127.0.0.1:{port}/mcp" : "已关闭";
         }
         var apiOn = Toggle("允许 AI 和其他程序调用", s.Api.Enabled, v => { SaveSettings(x => x.Api.Enabled = v); _app.ApplyApi(); ApiState(); });
         ApiState();
@@ -823,7 +824,7 @@ public partial class MainWindow
             ShowToast("已复制，粘贴到终端运行一次就能用");
         });
         var copyToken = Ui.Button("PaperButton", "复制令牌", () => { Copy(api.Token); ShowToast("已复制"); });
-        var newToken = Ui.Button("PaperButton", "更换", () => { api.ResetToken(); ShowToast("已换新令牌，旧的不能再用，接入过的 AI 要重新配置"); }).Margin(8);
+        var newToken = Ui.Button("PaperButton", "更换", () => { _app.ResetApiToken(); ShowToast("已换新令牌，旧的不能再用，接入过的 AI 要重新配置"); }).Margin(8);
 
         // 规划用的 AI
         var dir = _hub.ConfigFile.DataDirectory;
@@ -923,12 +924,15 @@ public partial class MainWindow
             ("启动和收起", Icons.Power, "#FF3B30",
             [
                 Ui.Group(null, "热键在 config.json 里改，保存后自动生效。", autostart, Toggle("点到别的窗口时自动收起", s.HideOnBlur, v => SaveSettings(x => x.HideOnBlur = v)),
+                    Toggle("界面单独一个进程（更省内存，退出重开后生效）", s.SeparateUiProcess, v => { SaveSettings(x => x.SeparateUiProcess = v); ShowToast("在托盘图标上右键退出，再打开就生效"); }),
                     Ui.Row("呼出热键", Ui.Text(s.Hotkeys.TogglePanel, 13, Palette.InkDim))),
             ]),
             ("数据", Icons.Folder, "#007AFF",
             [
                 Ui.Group(null, null, Ui.Row("配置文件", config), Ui.Row("数据文件夹", folder)),
-                Ui.Group("内存明细", "窗口收起 20 秒后释放界面占用的内存，再等 30 秒量一次“收起后”，就是平时待在托盘里的数。", memoryRows.ToArray()),
+                Ui.Group("内存明细", _app.SeparateUi
+                    ? "托盘进程一直在后台；界面进程在窗口收起 20 秒后退出，界面占的内存随它一起还给系统。"
+                    : "窗口收起 20 秒后释放界面占用的内存，再等 30 秒量一次“收起后”，就是平时待在托盘里的数。", memoryRows.ToArray()),
             ]),
         ];
         // “和 AI 一起做”收起时，起草计划的设置也不显示
