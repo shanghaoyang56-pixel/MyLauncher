@@ -31,6 +31,22 @@
 - 什么都没找到时，最后一行可以直接添加
 - 只留核心：算式、切换窗口、剪贴板历史、找本机文件和网页搜索已经去掉（代码在仓库历史里，需要可以拿回来）
 
+**桌面便利贴：今日计划**（和 AI 一起排）
+
+![今日计划便利贴](docs/sticky.png)
+
+*照着便利贴的样子画的示意图，不是程序截图。*
+
+- 一张淡黄色的便利贴常驻在桌面上，像 Windows 便笺一样，显示今天几点做什么；可以拖动、拖右下角改大小、双击标题栏折起来，📌 让它总在最前，位置大小自动记住
+- 点左边的圈勾掉；双击一条修改，删空就是删掉；右键可以移到明天；最下面一行直接加，`9:00 写论文`、`9:00-10:30 组会`、`下午3点 开会` 都认
+- 正在做的那条（按时间算）高亮显示；下面一段备注写今天的重点
+- 今天还空着时，可以一键把昨天没做完的搬过来；过了零点自动换成新的一天
+- **AI 能操纵**：AI 通过本机接口读计划、整份重排、加一条、改时间、勾掉、删、写备注（工具见下面“给 AI 用的接口”）
+  - AI 改过的条目右边标着 **AI**，顶上一条“AI 改了几处”，你点 **保留** 或 **撤回**（退回 AI 上一次改之前的样子，可以连着撤）。你自己改了那条，就算你确认过了
+  - 计划里的一条可以连着一条任务，勾掉时任务也一起完成
+- 托盘菜单“显示或隐藏今日计划”，或设置 → 常规 → 桌面便利贴；它常驻在托盘进程里，会多占十几 MB
+- 每天一个文件：`plans\yyyy-MM-dd.json`
+
 **任务**（Ctrl+0）
 - 一句话录入：`明天15:00 交周报 #工作 @重要 !高 每周`
   - 日期：今天、明天、后天、周五、下周一、12月25日、12/25、2026-12-25
@@ -156,7 +172,7 @@ claude mcp add --scope user --transport http mylauncher http://127.0.0.1:51888/m
 | 方法和地址 | 作用 | 对应的 MCP 工具 |
 | --- | --- | --- |
 | `GET /api` | 列出全部接口 | |
-| `GET /api/summary` | 今天的概况：逾期、今天、接下来、本周完成数、正在跑的脚本 | `get_summary` |
+| `GET /api/summary` | 今天的概况：逾期、今天、接下来、本周完成数、正在跑的脚本、今天的计划 | `get_summary` |
 | `GET /api/tasks?view=&project=&q=` | 查任务，view：today / waiting（等你决定）/ upcoming / open / done / all / deleted | `list_tasks` |
 | `POST /api/tasks` | 新增，传 `{"quick":"明天 交周报 #工作"}` 或分字段 | `add_task` |
 | `PATCH /api/tasks/{id}` | 修改，只传要改的字段 | `update_task` |
@@ -171,6 +187,12 @@ claude mcp add --scope user --transport http mylauncher http://127.0.0.1:51888/m
 | `POST /api/items/{id}/run?wait=20` | 运行脚本并返回输出 | `run_script` |
 | `GET /api/runs/{id}` | 查脚本运行结果 | `get_run` |
 | `POST /api/notify` | 弹一条桌面通知，`{"title","text"}` | `notify` |
+| `GET /api/plan?date=` | 看某天的计划（便利贴），默认今天；`ai: true` 的是 AI 改过、用户还没确认的 | `get_day_plan` |
+| `PUT /api/plan` | 整份重排，`{"date","items":[{"id","text","start","end","done","taskId"}],"note"}`，带上原来的 id 就是保留那条 | `set_day_plan` |
+| `POST /api/plan-items` | 加一条，`{"date","text":"14:00-15:30 改第三章"}` | `add_day_plan_item` |
+| `PATCH /api/plan-items/{id}` | 改一条或勾掉，`{"date","text","start","end","done"}` | `update_day_plan_item` |
+| `DELETE /api/plan-items/{id}?date=` | 删一条 | `remove_day_plan_item` |
+| `PUT /api/plan-note` | 写备注，`{"date","note"}` | `set_day_plan_note` |
 
 任务字段：`title`、`notes`、`status`（todo / doing / done）、`priority`（0 到 3）、`project`、`tags`、`due`、`time`、`repeat`（daily / workdays / weekly / monthly）、`steps`。
 
@@ -186,11 +208,12 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 - 脚本默认不给 AI 运行，要右键“编辑”，勾上“允许 AI 运行”
 - 有协作计划的任务，AI 只能改日期、优先级这类安排，不能改内容、边界，也不能完成或删除
 - AI 只能新增网址，不能新增程序或脚本
+- AI 改每日计划都会标出来，用户可以保留或撤回；`date` 认 今天 / 明天 / 昨天 / 后天 / YYYY-MM-DD
 - 网页发来的请求一律拒绝；怀疑令牌泄露时在设置里换一个，或直接关掉接口
 
 ## 内存是怎么省的
 
-- **默认分成两个进程**：托盘进程一直在后台，只管托盘图标、热键、任务提醒和 AI 接口，不加载界面（原来没开过窗口时实测约 12 MB，托盘进程就是这个状态）。按 Alt+Q 时它拉起界面进程（`MyLauncher.exe --ui`），窗口收起 20 秒后界面进程整个退出，界面框架第一次加载的代码和渲染组件随进程一起还给系统。界面进程里有脚本在跑时，等跑完再退。代价是界面退出以后再呼出要多等零点几秒
+- **默认分成两个进程**：托盘进程一直在后台，只管托盘图标、热键、任务提醒、AI 接口和桌面便利贴，不加载界面（原来没开过窗口时实测约 12 MB，托盘进程就是这个状态）。按 Alt+Q 时它拉起界面进程（`MyLauncher.exe --ui`），窗口收起 20 秒后界面进程整个退出，界面框架第一次加载的代码和渲染组件随进程一起还给系统。界面进程里有脚本在跑时，等跑完再退。代价是界面退出以后再呼出要多等零点几秒
   - 收起后保留多久可以在设置 → 启动和收起里选：马上、20 秒、2 分钟、10 分钟（config.json 里是 `settings.uiKeepAliveSeconds`）。保留期间再按 Alt+Q 是马上出来的
   - 托盘进程复制了东西、接口来过请求、界面进程来问过话以后，忙完 30 秒没再动就回收一次内存，常驻几天也不会越用越大
   - 两个进程用本机命名管道传话，只有当前 Windows 账号能连；任务和打开次数两边都会改，读写前都先看文件有没有被另一边改过
@@ -231,7 +254,8 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
     "wallpaperDim": 0.25,     // 0 到 0.8
     "hotkeys": { "togglePanel": "Alt+Q", "quickAsk": "Alt+W" },   // quickAsk 留空就不注册
     "aiPlans": true,          // 显示“和 AI 一起做”
-    "api": { "enabled": true, "port": 51888 }
+    "api": { "enabled": true, "port": 51888 },
+    "sticky": { "show": true, "topmost": false, "collapsed": false, "width": 300, "height": 400 }   // 桌面便利贴，位置拖完自动存
   },
   "groups": [ { "id": "home", "name": "首页常用", "pinnedItems": ["vscode"] } ],
   "items": [
@@ -254,6 +278,7 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
 | 任务和计划 | `tasks.json` |
 | 加密后的 API 密钥 | `secrets\` |
 | 纪念日、倒计时 | `widgets.json` |
+| 每日计划（便利贴） | `plans\yyyy-MM-dd.json` |
 | 打开次数（排序用） | `usage.json` |
 | 背景图、纪念日卡片图 | `wallpapers\` |
 | 图标缓存 | `cache\icons\` |
@@ -276,9 +301,11 @@ src/Launcher.Core/        不依赖界面，可单独测试
   Services/StartMenuScanner  扫开始菜单
   Services/LnkReader        直接按文件格式读 .lnk 快捷方式
   Services/MemoryReport     设置里的内存明细
+  Services/DailyPlans       每日计划：人和 AI 的改动、保留和撤回
 src/Launcher.App/         WPF 界面
   App.xaml.cs               托盘、热键、提醒、窗口的创建和释放；托盘进程和界面进程各做什么
   Services/ProcessLink      两个进程之间传话（本机命名管道）
+  Views/StickyWindow        桌面便利贴
   Services/StartMenuIndex   开始菜单
   Views/MainWindow.*        主窗口，按图标、任务、面板拆分
   Views/Theme.xaml          控件样式；颜色和图标在 Palette.cs

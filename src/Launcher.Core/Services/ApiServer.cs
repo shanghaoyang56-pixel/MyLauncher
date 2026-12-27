@@ -145,6 +145,12 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
             "POST api/items/{id}/run" => "run_script",
             "GET api/runs/{id}" => "get_run",
             "POST api/notify" => "notify",
+            "GET api/plan" => "get_day_plan",
+            "PUT api/plan" => "set_day_plan",
+            "POST api/plan-items" => "add_day_plan_item",
+            "PATCH api/plan-items/{id}" => "update_day_plan_item",
+            "DELETE api/plan-items/{id}" => "remove_day_plan_item",
+            "PUT api/plan-note" => "set_day_plan_note",
             _ => throw new ApiException(404, $"没有这个接口：{r.Method} {path}，看 GET /api"),
         };
         return tool is null ? Index() : await _tools.CallAsync(tool, args).ConfigureAwait(false);
@@ -159,7 +165,9 @@ public sealed class ApiServer(LauncherHub hub) : IDisposable
             "PATCH /api/tasks/{id}", "DELETE /api/tasks/{id}", "POST /api/tasks/{id}/complete", "POST /api/tasks/{id}/restore",
             "POST /api/tasks/{id}/plan {steps,questions}", "GET /api/tasks/{id}/step", "POST /api/tasks/{id}/step {step,result}",
             "GET /api/items?q=", "POST /api/items {url,name,group}", "POST /api/items/{id}/launch",
-            "POST /api/items/{id}/run?wait=20", "GET /api/runs/{id}", "POST /api/notify {title,text}"),
+            "POST /api/items/{id}/run?wait=20", "GET /api/runs/{id}", "POST /api/notify {title,text}",
+            "GET /api/plan?date=今天", "PUT /api/plan {date,items:[{id,text,start,end,done,taskId}],note}", "POST /api/plan-items {date,text,start,end,taskId}",
+            "PATCH /api/plan-items/{id} {date,text,start,end,done}", "DELETE /api/plan-items/{id}?date=", "PUT /api/plan-note {date,note}"),
     };
 
     // ---------- MCP（Streamable HTTP，无会话） ----------

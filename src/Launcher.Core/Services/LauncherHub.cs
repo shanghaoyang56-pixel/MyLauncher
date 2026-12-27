@@ -18,6 +18,8 @@ public sealed class LauncherHub
     public LaunchService Launcher { get; }
     public PlanService Plans { get; }
     public UsageStore Usage { get; }
+    /// <summary>每日计划，桌面便利贴上显示的内容。</summary>
+    public DailyPlans Daily { get; }
 
     public LauncherConfig Config => _config;
 
@@ -36,6 +38,24 @@ public sealed class LauncherHub
         Launcher = launcher ?? new LaunchService();
         Plans = new PlanService(this);
         Usage = new UsageStore(configFile.DataDirectory, now);
+        Daily = new DailyPlans(configFile.DataDirectory, now);
+    }
+
+    // ---------- 每日计划 ----------
+
+    /// <summary>勾掉或取消每日计划里的一条；连着任务的，任务也一起完成或改回待办。</summary>
+    public DayPlan SetPlanDone(DateOnly date, string id, bool done, bool byAi)
+    {
+        string? taskId = null;
+        var plan = Daily.Change(date, byAi, p =>
+        {
+            var item = p.Items.FirstOrDefault(i => i.Id == id) ?? throw new ArgumentException($"计划里没有这一条：{id}");
+            item.Done = done;
+            taskId = item.TaskId;
+        });
+        if (taskId is not null && Tasks.Get(taskId) is { } t && t.IsDone != done)
+            Tasks.Update(taskId, x => x.Status = done ? TaskStatuses.Done : TaskStatuses.Todo);
+        return plan;
     }
 
     // ---------- 配置 ----------

@@ -86,7 +86,7 @@ public partial class App : Application
 
         _tray = new TrayIcon(
         [
-            ("打开工作台", () => ShowPanel()), ("看任务", ShowTasks), ("", null),
+            ("打开工作台", () => ShowPanel()), ("看任务", ShowTasks), ("显示或隐藏今日计划", ToggleSticky), ("", null),
             ("打开配置文件", OpenConfigFile), ("打开数据文件夹", OpenDataFolder), ("重新加载配置", () => ReloadConfig(showSuccess: true)), ("", null),
             ("退出", Shutdown),
         ]);
@@ -124,6 +124,10 @@ public partial class App : Application
         WatchConfigFile();
         ScheduleReminders();
         _role = Hub.Config.Settings.SeparateUiProcess ? Role.Tray : Role.Single;
+        // 桌面便利贴常驻在这个进程里（界面进程会退出，便利贴要一直在）
+        ApplySticky();
+        Hub.ConfigChanged += () => OnUi(ApplySticky);
+        Hub.Daily.Changed += _ => OnUi(NoteActivity);
         if (_role == Role.Tray)
             _link = new ProcessLink.Server(ProcessLink.TrayPipe,
                 req => Dispatcher.Invoke(() => FromUi(req), DispatcherPriority.Normal, CancellationToken.None, TimeSpan.FromSeconds(3)));
@@ -288,6 +292,45 @@ public partial class App : Application
         _idleProbeTimer!.Stop();
         if (_window is null) IdleSample = Sample();
     });
+
+    // ---------- 桌面便利贴 ----------
+
+    private StickyWindow? _sticky;
+
+    /// <summary>按设置显示、隐藏便利贴；已经开着就让它跟上新的设置（置顶、折叠）。</summary>
+    private void ApplySticky()
+    {
+        if (_role == Role.Ui) return;
+        var on = Hub.Config.Settings.Sticky.Show;
+        if (on && _sticky is null)
+        {
+            try
+            {
+                _sticky = new StickyWindow(Hub, () => ShowPanel(), SaveSticky);
+                _sticky.Show();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException)
+            {
+                _sticky = null;
+                OnError(ex);
+            }
+        }
+        else if (!on && _sticky is not null)
+        {
+            var old = _sticky;
+            _sticky = null;
+            old.Close();
+        }
+        else _sticky?.ApplySettings();
+    }
+
+    private void ToggleSticky() => SaveSticky(s => s.Show = !s.Show);
+
+    private void SaveSticky(Action<Launcher.Core.Models.StickySettings> change)
+    {
+        try { Hub.UpdateConfig(c => change(c.Settings.Sticky)); }
+        catch (Exception ex) when (ex is IOException or ConfigException or UnauthorizedAccessException) { Balloon("便利贴的设置没存上", ex.Message, isError: true); }
+    }
 
     // ---------- 收内存 ----------
 
@@ -824,6 +867,7 @@ public partial class App : Application
         if (_role == Role.Tray && _uiProcess is { HasExited: false }) ProcessLink.Call(ProcessLink.UiPipe, new JsonObject { ["op"] = "quit" }, 800);
         _link?.Dispose();
         if (_uiMutex is not null) { try { _uiMutex.ReleaseMutex(); } catch (ApplicationException) { } _uiMutex.Dispose(); }
+        _sticky?.Close();
         _watcher?.Dispose();
         Api?.Dispose();
         Hub?.Scripts.StopAll();

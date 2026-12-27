@@ -13,4 +13,14 @@ namespace Launcher.Core.Services;
 [JsonSerializable(typeof(TaskItem))]
 [JsonSerializable(typeof(System.Text.Json.Nodes.JsonNode))]
 [JsonSerializable(typeof(Dictionary<string, UsageStore.Entry>))]
-public sealed partial class LauncherJson : JsonSerializerContext;
+[JsonSerializable(typeof(DayPlan))]
+public sealed partial class LauncherJson : JsonSerializerContext
+{
+    /// <summary>写文件用：中文不转成 \uXXXX，方便直接打开看。</summary>
+    /// 用到时才建：静态字段的初始化顺序和生成的 Default 之间没有保证。
+    public static LauncherJson Relaxed => _relaxed ??= new(new JsonSerializerOptions(Default.Options)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    });
+    private static LauncherJson? _relaxed;
+}

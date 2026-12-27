@@ -80,6 +80,8 @@ public sealed class LauncherSettings
 
     public HotkeySettings Hotkeys { get; set; } = new();
     public ApiSettings Api { get; set; } = new();
+    /// <summary>桌面上的每日计划便利贴。</summary>
+    public StickySettings Sticky { get; set; } = new();
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; set; }
@@ -89,6 +91,21 @@ public sealed class HotkeySettings
 {
     public string TogglePanel { get; set; } = "Alt+Q";
     public string QuickAsk { get; set; } = "Alt+W";
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>桌面便利贴：显示不显示、在不在最前、折没折起来、放在哪、多大。位置大小是拖完自动存的。</summary>
+public sealed class StickySettings
+{
+    public bool Show { get; set; } = true;
+    public bool Topmost { get; set; }
+    public bool Collapsed { get; set; }
+    public double? X { get; set; }
+    public double? Y { get; set; }
+    public double Width { get; set; } = 300;
+    public double Height { get; set; } = 400;
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; set; }

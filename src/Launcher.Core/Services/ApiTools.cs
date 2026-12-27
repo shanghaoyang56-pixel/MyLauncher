@@ -31,7 +31,7 @@ public sealed class ApiTools(LauncherHub hub)
 
     public static readonly IReadOnlyList<Tool> All =
     [
-        new("get_summary", "今天的概况：当前时间、逾期和今天的任务、进行中的任务、本周完成数、正在运行的脚本。先调这个了解全局。",
+        new("get_summary", "今天的概况：当前时间、逾期和今天的任务、进行中的任务、本周完成数、正在运行的脚本、今天的计划（便利贴）。先调这个了解全局。",
             """{"type":"object","properties":{}}""", true),
         new("list_tasks", "列出任务。view：today（含逾期和进行中）、waiting（等用户决定）、upcoming（以后）、open（所有未完成，默认）、done、all、deleted（30 天内删除的）。",
             """{"type":"object","properties":{"view":{"type":"string","enum":["today","waiting","upcoming","open","done","all","deleted"]},"project":{"type":"string"},"q":{"type":"string","description":"按文字筛选"},"limit":{"type":"integer","minimum":1,"maximum":500}}}""", true),
@@ -59,6 +59,18 @@ public sealed class ApiTools(LauncherHub hub)
         new("run_script", "运行一个脚本条目并返回输出。只能运行用户勾选了“允许 AI 运行”的脚本。超过 wait 秒没跑完会先返回 running=true，再用 get_run 查。",
             """{"type":"object","properties":{"id":{"type":"string"},"wait":{"type":"integer","minimum":0,"maximum":60,"description":"最多等几秒，默认 20"}},"required":["id"]}"""),
         new("get_run", "查看一次脚本运行的状态和输出。", """{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}""", true),
+        new("get_day_plan", "看某天的计划（桌面便利贴上的那张）：每一条的 id、时间、内容、是否做完、连着的任务，还有备注。ai=true 的是你（AI）改过、用户还没确认的。date 不填是今天。",
+            """{"type":"object","properties":{"date":{"type":"string","description":"今天 / 明天 / 昨天 / YYYY-MM-DD，默认今天"}}}""", true),
+        new("set_day_plan", "整份重排某天的计划（覆盖原来的条目）。用户自己写的条目除非他要求，否则请保留。改动会在便利贴上标出来，用户可以保留或一键撤回。条目的 text 可以写“9:00 写论文”“9:00-10:30 开会”，也可以分开传 start/end。要保留原来的条目就带上它的 id。",
+            """{"type":"object","properties":{"date":{"type":"string"},"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","description":"原来条目的 id，不填就是新加的"},"text":{"type":"string"},"start":{"type":"string","description":"HH:mm"},"end":{"type":"string","description":"HH:mm"},"done":{"type":"boolean"},"taskId":{"type":"string","description":"对应的任务 id，勾掉这条时任务也会完成"}},"required":["text"]}},"note":{"type":"string","description":"备注，不传就不改"}},"required":["items"]}"""),
+        new("add_day_plan_item", "往某天的计划里加一条。text 可以带时间开头，比如“14:00-15:30 改论文第三章”。",
+            """{"type":"object","properties":{"date":{"type":"string"},"text":{"type":"string"},"start":{"type":"string"},"end":{"type":"string"},"taskId":{"type":"string"}},"required":["text"]}"""),
+        new("update_day_plan_item", "改计划里的一条，只传要改的字段。start / end 传空字符串表示去掉时间。",
+            """{"type":"object","properties":{"date":{"type":"string"},"id":{"type":"string"},"text":{"type":"string"},"start":{"type":"string"},"end":{"type":"string"},"done":{"type":"boolean"}},"required":["id"]}"""),
+        new("remove_day_plan_item", "删掉计划里的一条。用户可以在便利贴上撤回。",
+            """{"type":"object","properties":{"date":{"type":"string"},"id":{"type":"string"}},"required":["id"]}"""),
+        new("set_day_plan_note", "写便利贴下面的备注（覆盖原来的）。适合写今天的重点、给用户的提醒。",
+            """{"type":"object","properties":{"date":{"type":"string"},"note":{"type":"string"}},"required":["note"]}"""),
         new("notify", "在用户的 Windows 桌面弹一条通知。",
             """{"type":"object","properties":{"title":{"type":"string"},"text":{"type":"string"}},"required":["text"]}"""),
     ];
@@ -183,6 +195,76 @@ public sealed class ApiTools(LauncherHub hub)
                 return RunJson(run);
             }
 
+            case "get_day_plan":
+                return PlanJson(hub.Daily.Get(Day(args)));
+
+            case "set_day_plan":
+            {
+                var date = Day(args);
+                if (args["items"] is not JsonArray list) throw new ApiException(400, "items 要是数组");
+                var wanted = list.OfType<JsonObject>().Select(o => (Id: Str(o, "id"), Item: PlanItemFrom(o))).ToList();
+                var plan = hub.Daily.Change(date, true, p =>
+                {
+                    var old = p.Items.ToDictionary(i => i.Id);
+                    p.Items = wanted.Select(w =>
+                    {
+                        if (w.Id is { Length: > 0 } id && old.TryGetValue(id, out var keep))
+                        {
+                            var copy = keep.Copy();
+                            copy.Text = w.Item.Text; copy.Start = w.Item.Start; copy.End = w.Item.End;
+                            copy.Done = w.Item.Done; copy.TaskId = w.Item.TaskId ?? keep.TaskId;
+                            return copy;
+                        }
+                        return w.Item;
+                    }).ToList();
+                    if (Str(args, "note") is { } note) p.Note = note;
+                });
+                return PlanJson(plan);
+            }
+
+            case "add_day_plan_item":
+            {
+                var item = PlanItemFrom(args);
+                return PlanJson(hub.Daily.Change(Day(args), true, p => p.Items.Add(item)), item.Id);
+            }
+
+            case "update_day_plan_item":
+            {
+                var date = Day(args);
+                var id = Need(args, "id");
+                if (Bool(args, "done") is { } done && args.Count(kv => kv.Key is "text" or "start" or "end") == 0)
+                    return PlanJson(hub.SetPlanDone(date, id, done, byAi: true), id);
+                var plan = hub.Daily.Change(date, true, p =>
+                {
+                    var i = p.Items.FirstOrDefault(x => x.Id == id) ?? throw new ApiException(404, $"计划里没有这一条：{id}");
+                    if (Str(args, "text") is { } text)
+                    {
+                        var (s, e, t) = DailyPlans.ParseLine(text);
+                        i.Text = t;
+                        if (s is not null) { i.Start = s; i.End = e; }
+                    }
+                    if (Str(args, "start") is { } start) i.Start = start.Length == 0 ? null : DailyPlans.NormalizeTime(start) ?? throw new ApiException(400, $"时间看不懂：{start}");
+                    if (Str(args, "end") is { } end) i.End = end.Length == 0 ? null : DailyPlans.NormalizeTime(end) ?? throw new ApiException(400, $"时间看不懂：{end}");
+                    if (Bool(args, "done") is { } d) i.Done = d;
+                });
+                return PlanJson(plan, id);
+            }
+
+            case "remove_day_plan_item":
+            {
+                var id = Need(args, "id");
+                return PlanJson(hub.Daily.Change(Day(args), true, p =>
+                {
+                    if (p.Items.RemoveAll(x => x.Id == id) == 0) throw new ApiException(404, $"计划里没有这一条：{id}");
+                }));
+            }
+
+            case "set_day_plan_note":
+            {
+                var note = Need(args, "note");
+                return PlanJson(hub.Daily.Change(Day(args), true, p => p.Note = note));
+            }
+
             case "get_run":
                 return RunJson(hub.Scripts.Get(Need(args, "id")) ?? throw new ApiException(404, "没有这次运行，可能已经被清理"));
 
@@ -211,6 +293,7 @@ public sealed class ApiTools(LauncherHub hub)
             ["upcoming"] = TaskArray(hub.Tasks.Query("upcoming").Take(5)),
             ["completedThisWeek"] = hub.Tasks.CompletedSince(monday),
             ["runningScripts"] = running,
+            ["dayPlan"] = PlanJson(hub.Daily.Get(hub.Daily.Today)),
         };
     }
 
@@ -239,6 +322,37 @@ public sealed class ApiTools(LauncherHub hub)
     }
 
     /// <summary>字段不存在返回 null；写了 null 按空字符串处理，表示清空。</summary>
+    private DateOnly Day(JsonObject a) =>
+        hub.Daily.ParseDate(Str(a, "date")) ?? throw new ApiException(400, $"日期看不懂：{Str(a, "date")}，用 今天 / 明天 / YYYY-MM-DD");
+
+    private static bool? Bool(JsonObject a, string key) =>
+        a.TryGetPropertyValue(key, out var v) && v is JsonValue j && j.TryGetValue<bool>(out var b) ? b
+        : bool.TryParse(Str(a, key), out var parsed) ? parsed : null;
+
+    /// <summary>接口传来的一条计划：text 里可以带时间，start / end 单独传的优先。</summary>
+    private static PlanItem PlanItemFrom(JsonObject o)
+    {
+        var (s, e, text) = DailyPlans.ParseLine(Need(o, "text"));
+        if (Str(o, "start") is { Length: > 0 } start) s = DailyPlans.NormalizeTime(start) ?? throw new ApiException(400, $"时间看不懂：{start}");
+        if (Str(o, "end") is { Length: > 0 } end) e = DailyPlans.NormalizeTime(end) ?? throw new ApiException(400, $"时间看不懂：{end}");
+        if (text.Length == 0) throw new ApiException(400, "text 不能是空的");
+        return new PlanItem { Id = DailyPlans.NewId(), Text = text, Start = s, End = e, Done = Bool(o, "done") ?? false, TaskId = Str(o, "taskId") is { Length: > 0 } t ? t : null };
+    }
+
+    private static JsonObject PlanJson(DayPlan p, string? changed = null)
+    {
+        var items = new JsonArray();
+        foreach (var i in p.Items)
+            items.Add((JsonNode)new JsonObject
+            {
+                ["id"] = i.Id, ["start"] = i.Start, ["end"] = i.End, ["text"] = i.Text, ["done"] = i.Done,
+                ["taskId"] = i.TaskId, ["ai"] = i.Ai,
+            });
+        var o = new JsonObject { ["date"] = p.Date, ["items"] = items, ["note"] = p.Note, ["waitingForUser"] = p.PendingAi };
+        if (changed is not null) o["changed"] = changed;
+        return o;
+    }
+
     private static string? Str(JsonObject a, string key) => a.TryGetPropertyValue(key, out var v) ? v?.ToString() ?? "" : null;
     private static int? Int(JsonObject a, string key) => int.TryParse(Str(a, key), out var n) ? n : null;
 
