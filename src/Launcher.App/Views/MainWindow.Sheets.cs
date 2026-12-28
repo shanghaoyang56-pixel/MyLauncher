@@ -857,7 +857,7 @@ public partial class MainWindow
         aiNote.VerticalAlignment = VerticalAlignment.Center;
 
         // 问候里的称呼：离开输入框或按回车时保存
-        var nick = Ui.Input("RowInput", "例如 shanghao", s.Nickname ?? "");
+        var nick = Ui.Input("RowInput", "例如 小明", s.Nickname ?? "");
         void SaveNick() { var v = nick.Text.Trim(); if (v != (_hub.Config.Settings.Nickname ?? "")) SaveSettings(x => x.Nickname = v.Length == 0 ? null : v); }
         nick.LostKeyboardFocus += (_, _) => SaveNick();
         nick.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; SaveNick(); } };

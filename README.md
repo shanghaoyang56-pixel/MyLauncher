@@ -1,13 +1,42 @@
 # MyLauncher
 
-自用的 Windows 个人工作台。按 **Alt+Q** 在屏幕正中弹出一个小窗：打开程序和网站、管理任务、运行脚本，和不同的 AI 分工做事，并且给 AI 留了本机接口。
+Windows 上的个人工作台：按 **Alt+Q** 在屏幕正中弹出一个小窗，打开程序和网站、记任务、排今天的计划、和 AI 一起写东西。AI 可以通过本机接口帮你管任务和计划，但确认、采纳这些决定都留给你。
 
-纯原生 WPF 程序，不含浏览器内核，平时只在托盘里待着。
+纯原生 WPF 程序，不含浏览器内核，运行时不依赖第三方库，数据都存在你自己的电脑上。平时只在托盘里待着，界面收起后会把内存还给系统。
 
-![首页](docs/screenshot.png)
-![设置](docs/settings.png)
+> 当前是 **0.5 预览版**，作者自己在用，功能还在调整。遇到问题欢迎提 Issue，附上 `error.log`（见“出错了怎么办”）。
 
-截图里的壁纸和条目都是示例。截图还是旧版远山背景的样子，现在的默认样子见 docs/home.png 和 docs/search.png（照着界面画的示意图，不是程序截图）。
+![首页](docs/home.png)
+
+*照着界面画的示意图，不是程序截图。*
+
+## 下载和安装
+
+1. 到 GitHub 的 [Releases](../../releases) 页面下载压缩包（还没发布时，可以按下面“编译和运行”自己编）：
+   - `MyLauncher-版本-win-x64.zip`：自带运行环境，解压就能用，约 60 MB
+   - `MyLauncher-版本-win-x64-needs-dotnet10.zip`：只有程序，要先装 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)
+2. 解压到一个固定的文件夹，比如 `D:\Apps\MyLauncher`，运行里面的 `MyLauncher.exe`
+3. 程序没有数字签名，第一次运行 Windows 可能会提示“Windows 已保护你的电脑”，点“更多信息”再点“仍要运行”
+4. 托盘里出现图标后，按 Alt+Q 呼出。想开机自启，在设置 → 启动和收起里打开
+
+需要 Windows 10 或 11（64 位）。
+
+**升级**：在托盘图标上右键退出，用新版本的文件覆盖原来的文件夹。你的数据不在程序文件夹里，不受影响。
+
+**卸载**
+1. 先在设置 → 启动和收起里关掉“开机自动启动”
+2. 在托盘图标上右键退出
+3. 删掉程序文件夹
+4. 不想留数据的话，再删掉 `%APPDATA%\MyLauncher`（配置、任务、计划、写作台的流程记录、密钥都在这里）。写作台的 Markdown 文稿在你选的文件夹里（默认“文档\写作台”），那是你的文字，要不要删由你决定
+
+## 隐私和安全
+
+- **数据在本机**：配置、任务、计划、写作记录都存在 `%APPDATA%\MyLauncher`，不上传到任何地方
+- **用 AI 时会发出去的内容**：起草计划、写作台复述和审稿时，相关的文字会发给你选的 AI（你填的接口，比如 DeepSeek；或者你自己复制粘贴到网页 AI）。不想发的内容不要放进去
+- **API 密钥**：用 Windows 自带的 DPAPI 加密，只有你的 Windows 账号能解开，不写进 config.json
+- **本机接口**：只监听 `127.0.0.1`，每个请求都要带令牌，网页发来的请求一律拒绝，可以在设置里关掉。令牌明文存在 `%APPDATA%\MyLauncher\api-token.txt`，能读你用户文件夹的程序都能拿到它；怀疑泄露就在设置里换一个
+- **命令行 AI**：Claude Code、Codex 默认用只读方式运行。只读靠的是它们自己的权限参数，如果你在 Claude Code 的设置里放行过某些命令，只读运行时它们仍然能执行
+- **AI 能做的有限**：只能打开已经在启动器里的条目，脚本要你勾选“允许 AI 运行”，确认计划、采纳意见、改正文这些只有你能在界面上做
 
 ## 功能
 
@@ -157,12 +186,12 @@
 
 ## 出错了怎么办
 
-- 出错时托盘会弹通知，完整经过（出错的那一行代码）记在数据文件夹的 `error.log` 里（`%APPDATA%\MyLauncher\error.log`），点通知或者设置 → 数据 → 出错记录“打开”就能看到，发给我就能定位
+- 出错时托盘会弹通知，完整经过（出错的那一行代码）记在数据文件夹的 `error.log` 里（`%APPDATA%\MyLauncher\error.log`），点通知或者设置 → 数据 → 出错记录“打开”就能看到。提 Issue 时附上它就能定位
 - 如果是窗口排版或绘制时出的错（以前会黑屏），窗口会先关掉，再按一次热键会重新建一个
 
 ## 编译和运行
 
-需要 Windows 10 / 11 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。
+给想自己编译或改代码的人。需要 Windows 10 / 11 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。
 
 ```powershell
 dotnet run --project src/Launcher.App -c Release
@@ -174,7 +203,11 @@ dotnet run --project src/Launcher.App -c Release
 dotnet publish src/Launcher.App -c Release -r win-x64 --self-contained false -p:PublishReadyToRun=true -o publish
 ```
 
-运行 `publish\MyLauncher.exe`，开机自启在设置 → 启动和收起里打开。设置 → 数据 → 内存明细里“临时编译”那一行会写“已预编译”。带 `--show` 启动会直接弹出窗口；已经在运行时再启动一次，等于呼出窗口。
+运行 `publish\MyLauncher.exe`，开机自启在设置 → 启动和收起里打开。
+
+设置 → 数据 → 内存明细里“临时编译”那一行会写“已预编译”。带 `--show` 启动会直接弹出窗口；已经在运行时再启动一次，等于呼出窗口。
+
+**打包给别人用**：双击 `pack.cmd`，它先跑一遍测试，再在 `dist` 文件夹里生成上面“下载和安装”说的两个压缩包，可以直接传到 GitHub 的 Release 页面。
 
 ## 给 AI 用的接口
 
@@ -350,3 +383,7 @@ publish.cmd               一键发布（预编译）
 ## 还没做的
 
 - 任务和 Obsidian 双向同步（现在可以让 AI 通过接口搬）
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。内置的拼音表来自 ToolGood.Words.Pinyin（MIT），见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
