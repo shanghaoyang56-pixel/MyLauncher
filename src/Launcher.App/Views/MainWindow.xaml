@@ -53,10 +53,14 @@
             </v:Frost>
         </Grid>
 
-        <!-- 分区栏：默认藏起来，鼠标移到左边才出现；齿轮一直在 -->
+        <!-- 翻页的小圆点：一个点一个分区，当前的拉长成陶土色 -->
+        <StackPanel x:Name="PageDots" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12" Visibility="Collapsed" />
+
+        <!-- 分区栏：浮在左边的一条圆角毛玻璃，不再是贴边的一整条白；默认藏起来，鼠标移到左边才出现；齿轮一直在 -->
         <Rectangle x:Name="RailHint" Width="3" Height="44" RadiusX="1.5" RadiusY="1.5" Fill="#2E584A36" HorizontalAlignment="Left" Margin="4,0" />
-        <v:Frost x:Name="RailHost" Width="60" HorizontalAlignment="Left" Tint="{x:Static v:Palette.RailTint}" BorderBrush="{x:Static v:Palette.GlassEdge}" BorderThickness="0,0,1,0" Visibility="Collapsed">
-            <StackPanel x:Name="Rail" VerticalAlignment="Center" Margin="10,0" />
+        <v:Frost x:Name="RailHost" Width="54" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" CornerRadius="18" Tint="{x:Static v:Palette.RailTint}" BorderBrush="{x:Static v:Palette.GlassEdge}" BorderThickness="1" Visibility="Collapsed">
+            <v:Frost.Effect><DropShadowEffect BlurRadius="20" ShadowDepth="4" Direction="270" Opacity="0.16" Color="#3A2E22" /></v:Frost.Effect>
+            <StackPanel x:Name="Rail" Margin="6,8,6,4" />
         </v:Frost>
         <StackPanel x:Name="RailBottom" Width="40" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10,0,0,12" />
 

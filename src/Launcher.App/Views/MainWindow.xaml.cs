@@ -46,9 +46,10 @@ public partial class MainWindow : Window
         Tiles.SizeChanged += (_, _) => Recenter();
         SizeChanged += (_, _) => Recenter();
         // 鼠标靠近左边时显示分区栏
-        PreviewMouseMove += (_, e) => ShowRail(e.GetPosition(this).X < (RailHost.IsVisible ? 64 : 48));
+        PreviewMouseMove += (_, e) => ShowRail(e.GetPosition(this).X < (RailHost.IsVisible ? 76 : 48));
         MouseLeave += (_, _) => ShowRail(false);
         SetUpItems();
+        SetUpPaging();
         Refresh();
     }
 
@@ -141,8 +142,13 @@ public partial class MainWindow : Window
         if (GridScroll.Visibility == Visibility.Visible && Tiles.ActualHeight > 0 && ActualHeight > 0)
             shift = Math.Clamp((ActualHeight - HeadRow.Height.Value - Tiles.ActualHeight - 40) / 2, 0, 120);
         shift = Math.Round(shift);
-        if (Math.Abs(Column.Margin.Top - shift) >= 1) Column.Margin = new Thickness(56, shift, 56, 0);
+        var side = SideMargin;
+        if (Math.Abs(Column.Margin.Top - shift) >= 1 || Column.Margin.Left != side) Column.Margin = new Thickness(side, shift, side, 0);
     }
+
+    /// <summary>分区栏一直显示时，两边多留一点，图标不会被它挡住。</summary>
+    private double SideMargin => _hub.Config.Settings.Sidebar == "always" ? 80 : 56;
+
 
     /// <summary>下面还有图标没显示完时，底部才淡出。按窗口高度算，和内容多少无关。</summary>
     private void FadeBottom()
@@ -249,6 +255,7 @@ public partial class MainWindow : Window
         gear.Margin = default;
         RailBottom.Children.Add(gear);
         ApplyGlass();
+        RefreshDots();
     }
 
     private static Button RailButton(string icon, string tip, bool active, Action click)
@@ -325,6 +332,7 @@ public partial class MainWindow : Window
         Set(_anniversaryGlass, Palette.Paper, Palette.GlassEdge);
         Set(_countdownCard, Palette.Paper, Palette.GlassEdge);
         if (_taskCard is not null) Set(_taskCard, Palette.Paper, Palette.GlassEdge);
+        Set(RailHost, Palette.RailTint, Palette.GlassEdge);
         RailHint.Fill = photo ? HintOnPhoto : HintOnPaper;
         RailHint.Width = photo ? 4 : 3;
         RailHint.Effect = photo ? IconShadow : null;
@@ -394,6 +402,13 @@ public partial class MainWindow : Window
             var n = e.Key - Key.D0;
             if (n == 0) GoToTasks();
             else if (n <= _hub.Config.Groups.Count) GoTo(_hub.Config.Groups[n - 1].Id);
+            e.Handled = true;
+        }
+        // Ctrl+Tab 往后翻一个分区，Ctrl+Shift+Tab 往前；Ctrl+PageDown / PageUp 也行
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 && e.Key is Key.Tab or Key.PageDown or Key.PageUp && CanPage)
+        {
+            var back = e.Key == Key.PageUp || e.Key == Key.Tab && (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            if (!Step(back ? -1 : 1)) Bump(back ? -1 : 1);
             e.Handled = true;
         }
     }

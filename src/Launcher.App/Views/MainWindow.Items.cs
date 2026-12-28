@@ -50,7 +50,7 @@ public partial class MainWindow
         {
             // 两张卡片正好排满第一行：一共几列按窗口宽度算，纪念日占一半（单数时多一列）
             var s = _hub.Config.Settings;
-            var cols = TilePanel.ColumnsFor(s.WindowWidth - 2 * 56 + 26, Tiles.CellWidth);
+            var cols = TilePanel.ColumnsFor(s.WindowWidth - 2 * SideMargin + 26, Tiles.CellWidth);
             int left = s.ShowTodo ? (cols + 1) / 2 : Math.Min(cols, 5), right = s.ShowAnniversary ? cols - left : Math.Min(cols, 5);
             if (s.ShowAnniversary) Tiles.Children.Add(Widget(ref _anniversaryTile, _anniversary, left));
             if (s.ShowTodo) Tiles.Children.Add(Widget(ref _todoTile, _todayCard, Math.Max(1, right)));
