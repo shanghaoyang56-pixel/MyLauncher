@@ -6,7 +6,7 @@ namespace Launcher.App.Views;
 
 /// <summary>
 /// 桌面悬浮球：便利贴、写作台、工作台一键缩成屏幕边上的一个小圆球，点一下再展开。
-/// 球上显示今天的计划做完了几条；拖到哪就贴到哪边，位置记住；右键能打开别的。
+/// 球上显示今天的计划做完了几条；拖到屏幕上哪里都行，位置记住；右键能打开别的。
 /// 和便利贴一样不用 Theme.xaml，托盘进程里开也不用加载整套界面资源。
 /// </summary>
 public sealed class FloatBall : Window
@@ -22,8 +22,6 @@ public sealed class FloatBall : Window
     private readonly Border _badge;
     private readonly TextBlock _badgeText = new() { FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = Palette.Accent, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly DispatcherTimer _minute = new() { Interval = TimeSpan.FromMinutes(1) };
-    private Point _downAt;
-    private bool _dragged;
 
     public FloatBall(LauncherHub hub, Action click, Func<IEnumerable<(string Text, Action Run)>> menu, Action<double, double> savePosition)
     {
@@ -70,14 +68,13 @@ public sealed class FloatBall : Window
         _ball.MouseLeave += (_, _) => Opacity = 0.88;
         _ball.MouseLeftButtonDown += (_, e) =>
         {
-            _downAt = PointToScreen(e.GetPosition(this));
-            _dragged = false;
+            e.Handled = true;
             var start = (Left, Top);
+            // DragMove 一直到松开鼠标才返回，松开的那一下会被它吃掉，所以“点一下”要在这里判断：位置没变就是点击
             try { DragMove(); } catch (InvalidOperationException) { }
-            // DragMove 一直到松开才返回：挪过就算拖动，没挪就算点一下
-            if (Math.Abs(Left - start.Left) > 3 || Math.Abs(Top - start.Top) > 3) { _dragged = true; SnapToEdge(); }
+            if (Math.Abs(Left - start.Left) > 3 || Math.Abs(Top - start.Top) > 3) KeepOnScreen();
+            else _click();
         };
-        _ball.MouseLeftButtonUp += (_, _) => { if (!_dragged) _click(); };
         _ball.MouseRightButtonUp += (_, e) =>
         {
             e.Handled = true;
@@ -122,16 +119,11 @@ public sealed class FloatBall : Window
         Top = Math.Clamp(top, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - Height);
     }
 
-    /// <summary>拖完贴到离得近的左边或右边（在主屏幕上时），位置记住。</summary>
-    private void SnapToEdge()
+    /// <summary>拖到哪就停在哪，只是别整个拖出屏幕外；位置记住。</summary>
+    private void KeepOnScreen()
     {
-        var area = SystemParameters.WorkArea;
-        var centerX = Left + Width / 2;
-        if (centerX >= area.Left && centerX <= area.Right && Top + Height / 2 >= area.Top && Top + Height / 2 <= area.Bottom)
-        {
-            Left = centerX < area.Left + area.Width / 2 ? area.Left + 4 : area.Right - Width - 4;
-            Top = Math.Clamp(Top, area.Top + 4, area.Bottom - Height - 4);
-        }
+        Left = Math.Clamp(Left, SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - Width);
+        Top = Math.Clamp(Top, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - Height);
         _savePosition(Math.Round(Left), Math.Round(Top));
     }
 }
