@@ -7,6 +7,9 @@ using Launcher.App.Services;
 using Launcher.Core.Models;
 using Launcher.Core.Services;
 using Microsoft.Win32;
+using System.Windows.Interop;
+using System.Windows.Shell;
+using Launcher.App.Interop;
 using Agent = Launcher.Core.Services.WritingDesk.Agent;
 
 namespace Launcher.App.Views;
@@ -68,12 +71,22 @@ public sealed class WritingWindow : Window
         UseLayoutRounding = true;
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
-        _list.Margin = new Thickness(10, 4, 10, 10);
+        // 和工作台、便利贴一套：不用 Windows 的白色标题栏，自己画一条和左栏同色的
+        WindowChrome.SetWindowChrome(this, new WindowChrome
+        {
+            CaptionHeight = TitleHeight, ResizeBorderThickness = new Thickness(6), CornerRadius = default,
+            GlassFrameThickness = new Thickness(0, 0, 0, 1), // 留一像素给系统画阴影
+            UseAeroCaptionButtons = false,
+        });
+        SourceInitialized += (_, _) =>
+        {
+            var round = NativeMethods.DWMWCP_ROUND;
+            try { _ = NativeMethods.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int)); }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        };
+
+        _list.Margin = new Thickness(10, 6, 10, 10);
         var side = new DockPanel { Width = 236, Background = Palette.Nav };
-        var head = new DockPanel { Margin = new Thickness(16, 16, 12, 8) };
-        head.Children.Add(Ui.IconButton("GhostButton", Icons.Plus, 30, 16, "新建文稿", () => NewDoc()).Dock(Dock.Right));
-        head.Children.Add(new TextBlock { Text = "写作台", FontFamily = Palette.Serif, FontSize = 19, Foreground = Palette.Ink, VerticalAlignment = VerticalAlignment.Center });
-        side.Children.Add(head.Dock(Dock.Top));
         var bottom = new StackPanel { Margin = new Thickness(10, 6, 10, 12) };
         bottom.Children.Add(SideButton(Icons.Spark, "写作风格卡", ShowStyle));
         bottom.Children.Add(SideButton(Icons.Gear, "写作台设置", ShowSettings));
@@ -99,7 +112,12 @@ public sealed class WritingWindow : Window
         _layers.Children.Add(_shell);
         _layers.Children.Add(_overlay);
         _layers.Children.Add(_toast);
-        Content = _layers;
+        var frame = new DockPanel { Background = Palette.Background };
+        frame.Children.Add(TitleBar().Dock(Dock.Top));
+        frame.Children.Add(_layers);
+        Content = frame;
+        // 最大化时窗口会比屏幕大一圈（那一圈是看不见的拉伸边），往里收一点，内容才不会被切掉
+        StateChanged += (_, _) => { frame.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : default; RefreshMaxButton(); };
 
         PreviewKeyDown += (_, e) =>
         {
@@ -1315,6 +1333,70 @@ public sealed class WritingWindow : Window
         var b = Ui.Button("GhostButton", text, click);
         b.Padding = new Thickness(6, 2, 6, 2);
         b.Foreground = Palette.Accent;
+        return b;
+    }
+
+    private const double TitleHeight = 40;
+    private static readonly FontFamily CaptionGlyphs = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    private static readonly Brush CloseHover = Palette.Brush("#C42B1C"), CaptionHover = Palette.Brush("#14000000");
+    private Button? _maxButton;
+
+    /// <summary>标题栏：左边和左栏同色，写着“写作台”和新建；右边是最小化、最大化、关闭。整条能拖，双击最大化。</summary>
+    private FrameworkElement TitleBar()
+    {
+        var bar = new DockPanel { Height = TitleHeight };
+        var left = new DockPanel { Width = 236, Background = Palette.Nav };
+        var plus = Ui.IconButton("GhostButton", Icons.Plus, 28, 15, "新建文稿", () => NewDoc());
+        plus.Margin = new Thickness(0, 0, 10, 0);
+        plus.VerticalAlignment = VerticalAlignment.Center;
+        WindowChrome.SetIsHitTestVisibleInChrome(plus, true);
+        left.Children.Add(plus.Dock(Dock.Right));
+        var mark = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(Icons.Spark), Fill = Palette.Accent, Stretch = Stretch.Uniform, Width = 15, Height = 15,
+            Margin = new Thickness(16, 1, 9, 0), VerticalAlignment = VerticalAlignment.Center,
+        };
+        left.Children.Add(mark.Dock(Dock.Left));
+        left.Children.Add(new TextBlock { Text = "写作台", FontFamily = Palette.Serif, FontSize = 16, Foreground = Palette.Ink, VerticalAlignment = VerticalAlignment.Center });
+        bar.Children.Add(left.Dock(Dock.Left));
+        bar.Children.Add(new Border { Width = 1, Background = Palette.Line }.Dock(Dock.Left));
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.Children.Add(CaptionButton("\uE921", "最小化", () => WindowState = WindowState.Minimized, CaptionHover));
+        _maxButton = CaptionButton("\uE922", "最大化", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, CaptionHover);
+        buttons.Children.Add(_maxButton);
+        buttons.Children.Add(CaptionButton("\uE8BB", "关闭", Close, CloseHover, white: true));
+        bar.Children.Add(buttons.Dock(Dock.Right));
+        bar.Children.Add(new Border()); // 中间空着，拖动用
+        return bar;
+    }
+
+    private void RefreshMaxButton()
+    {
+        if (_maxButton is null) return;
+        var max = WindowState == WindowState.Maximized;
+        _maxButton.Content = max ? "\uE923" : "\uE922";
+        _maxButton.ToolTip = max ? "还原" : "最大化";
+    }
+
+    private static Button CaptionButton(string glyph, string tip, Action click, Brush hover, bool white = false)
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(content);
+        var b = new Button
+        {
+            Content = glyph, FontFamily = CaptionGlyphs, FontSize = 10, Width = 46, Height = TitleHeight, ToolTip = tip, Foreground = Palette.Ink,
+            Background = Brushes.Transparent, BorderThickness = default, Focusable = false, Template = new ControlTemplate(typeof(Button)) { VisualTree = border },
+        };
+        System.Windows.Automation.AutomationProperties.SetName(b, tip);
+        WindowChrome.SetIsHitTestVisibleInChrome(b, true);
+        b.MouseEnter += (_, _) => { b.Background = hover; if (white) b.Foreground = Brushes.White; };
+        b.MouseLeave += (_, _) => { b.Background = Brushes.Transparent; b.Foreground = Palette.Ink; };
+        b.Click += (_, _) => click();
         return b;
     }
 

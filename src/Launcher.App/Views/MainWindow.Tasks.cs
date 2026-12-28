@@ -84,27 +84,31 @@ public partial class MainWindow
 
     private void BuildTaskPage()
     {
-        if (_taskList is null || TaskPage.Children.Count == 0)
+        if (_taskList is null || _taskFilter is null || TaskPage.Children.Count == 0)
         {
             TaskPage.Children.Clear();
+            // 筛选、添加、列表放进同一张卡片，用细线分开，不再是三条一样粗的白框
             var input = QuickInput("添加任务，例如：明天15:00 交周报 #工作 !高 每周");
-            input.Height = 38;
-            input.Background = Palette.Glass;
-            input.BorderBrush = Palette.GlassEdge;
-            input.BorderThickness = new Thickness(1);
-            _taskList = new StackPanel();
-            TaskPage.Children.Add(new Grid().Dock(Dock.Top)); // 筛选行，下面填
-            TaskPage.Children.Add(input.Margin(0, 10, 0, 10).Dock(Dock.Top));
-            TaskPage.Children.Add(new Frost
-            {
-                BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(8), VerticalAlignment = VerticalAlignment.Top,
-                Child = new ScrollViewer { Content = _taskList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false },
-            });
+            input.Height = 40;
+            input.Background = Brushes.Transparent;
+            input.BorderThickness = default;
+            input.Margin = new Thickness(4, 2, 4, 2);
+            _taskList = new StackPanel { Margin = new Thickness(0, 6, 0, 2) };
+            _taskFilter = new Grid { Margin = new Thickness(6, 6, 8, 6) };
+            var body = new DockPanel();
+            body.Children.Add(_taskFilter.Dock(Dock.Top));
+            body.Children.Add(CardLine().Dock(Dock.Top));
+            body.Children.Add(input.Dock(Dock.Top));
+            body.Children.Add(CardLine().Dock(Dock.Top));
+            body.Children.Add(new ScrollViewer { Content = _taskList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Padding = new Thickness(8, 0, 8, 6) });
+            _taskCard = new Frost { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), VerticalAlignment = VerticalAlignment.Top, Child = body };
+            TaskPage.Children.Add(_taskCard);
+            ApplyGlass();
         }
 
         var projects = _hub.Tasks.Projects();
         if (_taskProject is not null && !projects.Contains(_taskProject)) _taskProject = null;
-        BuildTaskFilter((Grid)TaskPage.Children[0], projects); // 可能会切换 _taskView，要在查询之前
+        BuildTaskFilter(_taskFilter, projects); // 可能会切换 _taskView，要在查询之前
 
         _taskList.Children.Clear();
         var tasks = _hub.Tasks.Query(_taskView, _taskProject);
@@ -158,9 +162,16 @@ public partial class MainWindow
             right.Children.Add(pick);
         }
         right.Children.Add(week.Margin(10, 0, 4));
-        // 深色底，浅色壁纸上也看得清
-        bar.Children.Add(new Frost { BorderBrush = Palette.GlassEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(3), Child = new Grid { Children = { views, right } } });
+        right.VerticalAlignment = VerticalAlignment.Center;
+        bar.Children.Add(views);
+        bar.Children.Add(right);
     }
+
+    private Frost? _taskCard;
+    private Grid? _taskFilter;
+
+    private Border CardLine() => new() { Height = 1, Background = _onPhoto ? CardLineOnPhoto : Palette.Line, Margin = new Thickness(12, 0, 12, 0) };
+    private static readonly Brush CardLineOnPhoto = Palette.Brush("#1F000000");
 
     private string Heading(TaskItem t)
     {

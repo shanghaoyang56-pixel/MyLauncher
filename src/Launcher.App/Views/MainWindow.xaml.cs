@@ -198,7 +198,7 @@ public partial class MainWindow : Window
         var hello = h switch { < 5 => "夜深了", < 11 => "早上好", < 13 => "中午好", < 18 => "下午好", < 23 => "晚上好", _ => "夜深了" };
         GreetingText.Text = string.IsNullOrWhiteSpace(s.Nickname) ? hello : $"{hello}，{s.Nickname.Trim()}";
         GreetingText.Foreground = _onPhoto ? Brushes.White : Palette.Text;
-        GreetingText.Effect = _onPhoto ? new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Opacity = 0.45, Color = Colors.Black } : null;
+        GreetingText.Effect = _onPhoto ? new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 12, ShadowDepth = 1, Opacity = 0.6, Color = Colors.Black } : null;
     }
 
     private void ShowRail(bool near)
@@ -291,6 +291,7 @@ public partial class MainWindow : Window
         _onPhoto = Wallpaper.Source is not null || Scene.Phase != "paper";
         var dim = _onPhoto ? s.WallpaperDim : 0; // 纸色背景不压暗
         Dim.Opacity = dim;
+        PhotoShade.Visibility = _onPhoto ? Visibility.Visible : Visibility.Collapsed;
         var size = new Size(s.WindowWidth, s.WindowHeight);
         // 背景、暗度、窗口大小都没变就不重新模糊一遍（每次要画一张图，改个设置也会走到这里）
         var key = (Wallpaper.Source, Scene.Phase, dim, size);
@@ -307,7 +308,8 @@ public partial class MainWindow : Window
 
     // 照片背景上：卡片和搜索框是毛玻璃（白色盖八成左右，透出一点模糊的照片），边是半透明的白；纸色背景上是实心白卡片
     private static readonly Brush GlassCard = Palette.Brush("#D6FFFFFF"), GlassSearch = Palette.Brush("#EBFFFFFF"), GlassLine = Palette.Brush("#66FFFFFF");
-    private static readonly Brush HintOnPhoto = Palette.Brush("#8CFFFFFF"), HintOnPaper = Palette.Brush("#2E584A36");
+    private static readonly Brush HintOnPhoto = Palette.Brush("#D9FFFFFF"), HintOnPaper = Palette.Brush("#2E584A36");
+    private static readonly System.Windows.Media.Effects.DropShadowEffect IconShadow = new() { BlurRadius = 6, ShadowDepth = 0, Opacity = 0.55, Color = Colors.Black };
 
     private void ApplyGlass()
     {
@@ -322,7 +324,11 @@ public partial class MainWindow : Window
         Set(_todayCard, Palette.Paper, Palette.GlassEdge);
         Set(_anniversaryGlass, Palette.Paper, Palette.GlassEdge);
         Set(_countdownCard, Palette.Paper, Palette.GlassEdge);
+        if (_taskCard is not null) Set(_taskCard, Palette.Paper, Palette.GlassEdge);
         RailHint.Fill = photo ? HintOnPhoto : HintOnPaper;
+        RailHint.Width = photo ? 4 : 3;
+        RailHint.Effect = photo ? IconShadow : null;
+        RailBottom.Effect = photo ? IconShadow : null;
         foreach (var b in RailBottom.Children.OfType<Button>())
             if (photo) b.Foreground = Brushes.White; else b.ClearValue(ForegroundProperty); // 左下角的齿轮在深色照片上也看得见
     }

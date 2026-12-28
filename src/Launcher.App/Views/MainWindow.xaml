@@ -9,6 +9,17 @@
         <v:Scenery x:Name="Scene" />
         <Image x:Name="Wallpaper" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
         <Rectangle x:Name="Dim" Fill="Black" Opacity="0" IsHitTestVisible="False" /><!-- 先是 0：万一初始化中途出错，也不会盖一层黑 -->
+        <!-- 照片背景上下各压一层很淡的暗色，问候语、齿轮和分区栏的提示条才看得清；中间不动，照片本身不受影响 -->
+        <Rectangle x:Name="PhotoShade" IsHitTestVisible="False" Visibility="Collapsed">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#5C000000" Offset="0" />
+                    <GradientStop Color="#00000000" Offset="0.3" />
+                    <GradientStop Color="#00000000" Offset="0.7" />
+                    <GradientStop Color="#52000000" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
 
         <!-- 中间一列：问候和搜索框，下面是网格（或任务页） -->
         <Grid x:Name="Column" Margin="56,0">
