@@ -896,6 +896,8 @@ public partial class MainWindow
                 Ui.Group("桌面便利贴", "今天的计划贴在桌面上，能勾掉、双击修改、右键移到明天。AI 也能通过接口排计划，它改的地方会标出来，由你保留或撤回。",
                     Toggle("在桌面上显示今日计划", s.Sticky.Show, v => SaveSettings(x => x.Sticky.Show = v)),
                     Toggle("总在其他窗口前面", s.Sticky.Topmost, v => SaveSettings(x => x.Sticky.Topmost = v))),
+                Ui.Group("悬浮球", "便利贴、写作台、工作台都能一键缩成屏幕边上的小球，点一下再展开，右键能打开别的。球上显示今天的计划做完了几条。",
+                    Toggle("没东西缩着时也一直显示悬浮球", s.Ball.AlwaysShow, v => SaveSettings(x => x.Ball.AlwaysShow = v))),
                 Ui.Group("和 AI 一起做", "把一件事拆成几步，每步交给你、网页 AI 或命令行 AI 去做，结果由你把关。用不上可以先收起，已经建好的计划不受影响。",
                     Toggle("显示“和 AI 一起做”", s.AiPlans, v => SaveSettings(x => x.AiPlans = v))),
             ]),

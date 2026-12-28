@@ -76,6 +76,12 @@ Windows 上的个人工作台：按 **Alt+Q** 在屏幕正中弹出一个小窗�
 - 托盘菜单“显示或隐藏今日计划”，或设置 → 常规 → 桌面便利贴；它常驻在托盘进程里，会多占十几 MB
 - 每天一个文件：`plans\yyyy-MM-dd.json`
 
+**一键缩成悬浮球**
+- 便利贴标题栏、写作台右上角、工作台左边栏都有“缩成悬浮球”按钮：窗口收起来，屏幕边上留一个陶土色的小圆球
+- 点球就把最近缩进去的展开；什么都没缩时点球打开工作台。右键能打开工作台、今日计划、写作台
+- 球上显示今天的计划做完了几条，鼠标停在上面能看到下一条；AI 改了计划还没看时，球会有一圈白边
+- 按住能拖，松手贴到离得近的屏幕边，位置记住。想一直留着当入口，在设置 → 常规 → 悬浮球里打开，或者托盘菜单“显示或隐藏悬浮球”
+
 **任务**（Ctrl+0）
 - 一句话录入：`明天15:00 交周报 #工作 @重要 !高 每周`
   - 日期：今天、明天、后天、周五、下周一、12月25日、12/25、2026-12-25
@@ -317,7 +323,8 @@ Invoke-RestMethod http://127.0.0.1:51888/api/tasks -Method Post -Headers @{ Auth
     "aiPlans": true,          // 显示“和 AI 一起做”
     "api": { "enabled": true, "port": 51888 },
     "writing": { "folder": null, "breakMinutes": 45, "writer": "api", "reviewers": ["api"] },  // 写作台：文稿文件夹、多久提醒停一下、执笔和审稿的 AI
-    "sticky": { "show": true, "topmost": false, "collapsed": false, "width": 300, "height": 400 }   // 桌面便利贴，位置拖完自动存
+    "ball": { "alwaysShow": false },                                  // 悬浮球：没东西缩着时也显示；位置拖完自动存
+    "sticky": { "show": true, "topmost": false, "collapsed": false, "inBall": false, "width": 300, "height": 400 }   // 桌面便利贴，位置拖完自动存
   },
   "groups": [ { "id": "home", "name": "首页常用", "pinnedItems": ["vscode"] } ],
   "items": [
@@ -372,6 +379,7 @@ src/Launcher.App/         WPF 界面
   App.xaml.cs               托盘、热键、提醒、窗口的创建和释放；托盘进程和界面进程各做什么
   Services/ProcessLink      两个进程之间传话（本机命名管道）
   Views/StickyWindow        桌面便利贴
+  Views/FloatBall           悬浮球
   Views/WritingWindow       写作台
   Services/StartMenuIndex   开始菜单
   Views/MainWindow.*        主窗口，按图标、任务、面板拆分

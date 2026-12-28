@@ -267,6 +267,8 @@ public sealed class WritingWindow : Window
                 Toast("写完了。今天计划里的这一条也勾上了");
                 Render();
             })));
+        var shrink = Ui.IconButton("GhostButton", Icons.Down, 32, 15, "缩成悬浮球：窗口先收起来，点屏幕边上的小球再展开", ShrinkToBall);
+        right.Children.Insert(0, shrink.Margin(0, 0, 8));
         bar.Children.Add(right.Dock(Dock.Right));
         var title = new TextBlock
         {
@@ -1121,6 +1123,15 @@ public sealed class WritingWindow : Window
         }, 460);
         title.Focus();
         title.SelectAll();
+    }
+
+    /// <summary>一键缩成悬浮球：存好正文，窗口藏起来（不关），点球再展开。</summary>
+    private void ShrinkToBall()
+    {
+        SaveDraftBox();
+        CloseOverlay();
+        Hide();
+        _app.ShrinkToBall("writing");
     }
 
     // ---------- 停一下 ----------

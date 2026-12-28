@@ -25,6 +25,7 @@ public sealed class StickyWindow : Window
     private readonly LauncherHub _hub;
     private readonly Action _openWorkbench;
     private readonly Action<string>? _openWriting;
+    private readonly Action? _shrink;
     private readonly Action<Action<StickySettings>> _save;
     private readonly DispatcherTimer _minute = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly DispatcherTimer _saveBounds = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -42,9 +43,10 @@ public sealed class StickyWindow : Window
     private readonly DockPanel _body = new();
     private readonly Button _pin, _fold;
 
-    public StickyWindow(LauncherHub hub, Action openWorkbench, Action<Action<StickySettings>> save, Action<string>? openWriting = null)
+    public StickyWindow(LauncherHub hub, Action openWorkbench, Action<Action<StickySettings>> save, Action<string>? openWriting = null, Action? shrink = null)
     {
         _hub = hub;
+        _shrink = shrink;
         _openWriting = openWriting;
         _openWorkbench = openWorkbench;
         _save = save;
@@ -71,6 +73,7 @@ public sealed class StickyWindow : Window
         _pin = Glyph("\uE718", "总在最前", () => _save(s => s.Topmost = !s.Topmost));
         _fold = Glyph("\uE70E", "折起来", () => _save(s => s.Collapsed = !s.Collapsed));
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, _pin, _fold } };
+        if (_shrink is not null) buttons.Children.Add(Glyph("\uE921", "缩成悬浮球（点球再展开）", () => _shrink()));
         var head = new Border
         {
             Background = HeadBrush, Height = 38, Padding = new Thickness(12, 0, 4, 0), Cursor = Cursors.SizeAll,

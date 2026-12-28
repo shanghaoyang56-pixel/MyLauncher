@@ -142,6 +142,7 @@ public sealed class ConfigService
         config.Settings.Api ??= new ApiSettings();
         config.Settings.Sticky ??= new StickySettings();
         config.Settings.Writing ??= new WritingSettings();
+        config.Settings.Ball ??= new BallSettings();
         config.Settings.Writing.BreakMinutes = Math.Clamp(config.Settings.Writing.BreakMinutes, 0, 240);
         config.Settings.Writing.Reviewers ??= ["api"];
         if (string.IsNullOrWhiteSpace(config.Settings.Writing.Writer)) config.Settings.Writing.Writer = "api";

@@ -18,6 +18,24 @@ public class ConfigServiceTests
     }
 
     [Fact]
+    public void BallSettingsDefaultOffAndRoundTrip()
+    {
+        var c = ConfigService.Parse(DefaultConfig.Json).Config;
+        Assert.False(c.Settings.Ball.AlwaysShow);
+        Assert.False(c.Settings.Sticky.InBall);
+        c.Settings.Ball.AlwaysShow = true;
+        c.Settings.Ball.X = 1800;
+        c.Settings.Sticky.InBall = true;
+        var back = ConfigService.Parse(ConfigService.ToJson(c)).Config;
+        Assert.True(back.Settings.Ball.AlwaysShow);
+        Assert.Equal(1800, back.Settings.Ball.X);
+        Assert.True(back.Settings.Sticky.InBall);
+        // 老配置没有 ball 这一项也能读
+        var old = ConfigService.Parse(DefaultConfig.Json.Replace("\"settings\": {", "\"settings\": { \"ball\": null,")).Config;
+        Assert.NotNull(old.Settings.Ball);
+    }
+
+    [Fact]
     public void Load_CreatesDefaultConfigWhenMissing_ThenReadsIt()
     {
         var dir = Path.Combine(Path.GetTempPath(), "mylauncher-test-" + Guid.NewGuid().ToString("N"));

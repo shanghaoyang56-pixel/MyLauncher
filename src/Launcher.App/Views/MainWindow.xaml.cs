@@ -244,6 +244,7 @@ public partial class MainWindow : Window
         Rail.Children.Add(new System.Windows.Shapes.Rectangle { Height = 1, Fill = Palette.GlassEdge, Margin = new Thickness(8, 6, 8, 10) });
         Rail.Children.Add(RailButton(Icons.Tasks, "任务  Ctrl+0", _page == TasksPage, GoToTasks));
         Rail.Children.Add(RailButton(Icons.Write, "写作台：和 AI 一起写", false, () => _app.OpenWriting()));
+        Rail.Children.Add(RailButton(Icons.Down, "缩成悬浮球：点屏幕边上的小球再打开", false, () => { _app.HidePanel(); _app.ShrinkToBall("panel"); }));
         var gear = RailButton(Icons.Gear, "设置", false, () => OpenSettingsSheet());
         gear.Margin = default;
         RailBottom.Children.Add(gear);

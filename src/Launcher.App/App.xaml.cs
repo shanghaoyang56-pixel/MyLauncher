@@ -86,7 +86,7 @@ public partial class App : Application
 
         _tray = new TrayIcon(
         [
-            ("打开工作台", () => ShowPanel()), ("打开写作台", () => OpenWriting()), ("看任务", ShowTasks), ("显示或隐藏今日计划", ToggleSticky), ("", null),
+            ("打开工作台", () => ShowPanel()), ("打开写作台", () => OpenWriting()), ("看任务", ShowTasks), ("显示或隐藏今日计划", ToggleSticky), ("显示或隐藏悬浮球", ToggleBall), ("", null),
             ("打开配置文件", OpenConfigFile), ("打开数据文件夹", OpenDataFolder), ("重新加载配置", () => ReloadConfig(showSuccess: true)), ("", null),
             ("退出", Shutdown),
         ]);
@@ -126,7 +126,8 @@ public partial class App : Application
         _role = Hub.Config.Settings.SeparateUiProcess ? Role.Tray : Role.Single;
         // 桌面便利贴常驻在这个进程里（界面进程会退出，便利贴要一直在）
         ApplySticky();
-        Hub.ConfigChanged += () => OnUi(ApplySticky);
+        ApplyBall();
+        Hub.ConfigChanged += () => OnUi(() => { ApplySticky(); ApplyBall(); });
         Hub.Daily.Changed += _ => OnUi(NoteActivity);
         if (_role == Role.Tray)
             _link = new ProcessLink.Server(ProcessLink.TrayPipe,
@@ -205,6 +206,7 @@ public partial class App : Application
             {
                 if (!ReferenceEquals(_writing, w)) return;
                 _writing = null;
+                WritingClosed();
                 // 工作台也收着的话，照常过一会儿就退出（或回收内存）
                 if (_window is not { IsVisible: true }) { _release.Interval = KeepAlive; _release.Start(); }
             };
@@ -333,12 +335,12 @@ public partial class App : Application
     private void ApplySticky()
     {
         if (_role == Role.Ui) return;
-        var on = Hub.Config.Settings.Sticky.Show;
+        var on = Hub.Config.Settings.Sticky.Show && !Hub.Config.Settings.Sticky.InBall; // 缩成悬浮球时不显示
         if (on && _sticky is null)
         {
             try
             {
-                _sticky = new StickyWindow(Hub, () => ShowPanel(), SaveSticky, id => OpenWriting(id));
+                _sticky = new StickyWindow(Hub, () => ShowPanel(), SaveSticky, id => OpenWriting(id), ShrinkSticky);
                 _sticky.Show();
             }
             catch (Exception ex) when (ex is InvalidOperationException or IOException)
@@ -356,7 +358,102 @@ public partial class App : Application
         else _sticky?.ApplySettings();
     }
 
-    private void ToggleSticky() => SaveSticky(s => s.Show = !s.Show);
+    private void ToggleSticky() => SaveSticky(s =>
+    {
+        if (s.InBall) { s.InBall = false; s.Show = true; } // 缩在球里时，“显示”就是展开
+        else s.Show = !s.Show;
+    });
+
+    // ---------- 悬浮球 ----------
+
+    private FloatBall? _ball;
+    /// <summary>缩进球里的东西，最近缩的在最后："sticky"（存在设置里）、"writing"、"panel"（只在这次运行里）。</summary>
+    private readonly List<string> _inBall = [];
+
+    /// <summary>有东西缩在球里，或者设置了一直显示，就显示悬浮球。球只在托盘进程（或单进程）里。</summary>
+    private void ApplyBall()
+    {
+        if (_role == Role.Ui) return;
+        var s = Hub.Config.Settings;
+        if (s.Sticky.InBall && !_inBall.Contains("sticky")) _inBall.Add("sticky");
+        if (!s.Sticky.InBall) _inBall.Remove("sticky");
+        var on = s.Ball.AlwaysShow || _inBall.Count > 0;
+        if (on && _ball is null)
+        {
+            try
+            {
+                _ball = new FloatBall(Hub, BallClick, BallMenu, (x, y) => SaveBall(b => { b.X = x; b.Y = y; }));
+                _ball.Show();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException)
+            {
+                _ball = null;
+                OnError(ex);
+            }
+        }
+        else if (!on && _ball is not null)
+        {
+            var old = _ball;
+            _ball = null;
+            old.Close();
+        }
+        else _ball?.Refresh();
+    }
+
+    /// <summary>点球：最近缩进去的那个展开；什么都没缩，就打开工作台。</summary>
+    private void BallClick()
+    {
+        if (_inBall.Count == 0) { ShowPanel(); return; }
+        var last = _inBall[^1];
+        _inBall.RemoveAt(_inBall.Count - 1);
+        switch (last)
+        {
+            case "sticky": SaveSticky(s => s.InBall = false); break; // 设置变了会自动刷新球和便利贴
+            case "writing": OpenWriting(); ApplyBall(); break;
+            default: ShowPanel(); ApplyBall(); break;
+        }
+    }
+
+    private IEnumerable<(string, Action)> BallMenu()
+    {
+        var s = Hub.Config.Settings;
+        yield return ("打开工作台", () => { _inBall.Remove("panel"); ShowPanel(); ApplyBall(); });
+        yield return (s.Sticky.InBall ? "展开今日计划" : s.Sticky.Show ? "今日计划缩进球里" : "显示今日计划",
+            () => SaveSticky(x => { if (x.InBall) x.InBall = false; else if (x.Show) x.InBall = true; else x.Show = true; }));
+        yield return ("打开写作台", () => { _inBall.Remove("writing"); OpenWriting(); ApplyBall(); });
+        yield return ("", () => { });
+        yield return (s.Ball.AlwaysShow ? "没东西缩着时不显示球" : "一直显示悬浮球", () => SaveBall(b => b.AlwaysShow = !b.AlwaysShow));
+    }
+
+    private void ToggleBall()
+    {
+        if (_ball is not null && _inBall.Count > 0) { BallClick(); return; } // 有东西缩着：先展开
+        SaveBall(b => b.AlwaysShow = !(_ball is not null));
+    }
+
+    private void SaveBall(Action<Launcher.Core.Models.BallSettings> change)
+    {
+        try { Hub.UpdateConfig(c => change(c.Settings.Ball)); }
+        catch (Exception ex) when (ex is IOException or ConfigException or UnauthorizedAccessException) { Balloon("悬浮球的设置没存上", ex.Message, isError: true); }
+    }
+
+    private void ShrinkSticky() => SaveSticky(s => s.InBall = true);
+
+    /// <summary>某个窗口缩进球里。写作台和工作台在界面进程里，要告诉托盘进程。</summary>
+    public void ShrinkToBall(string what)
+    {
+        if (_role == Role.Ui) { ProcessLink.Post(ProcessLink.TrayPipe, new JsonObject { ["op"] = "shrunk", ["what"] = what }); return; }
+        _inBall.Remove(what);
+        _inBall.Add(what);
+        ApplyBall();
+    }
+
+    /// <summary>写作台关掉了，球里就不该再有它。</summary>
+    public void WritingClosed()
+    {
+        if (_role == Role.Ui) { ProcessLink.Post(ProcessLink.TrayPipe, new JsonObject { ["op"] = "writing-closed" }); return; }
+        if (_inBall.Remove("writing")) ApplyBall();
+    }
 
     private void SaveSticky(Action<Launcher.Core.Models.StickySettings> change)
     {
@@ -487,6 +584,7 @@ public partial class App : Application
                 _pendingUi = null;
                 return new JsonObject { ["request"] = JsonNode.Parse(request.ToJsonString()), ["lastPage"] = _lastPage };
             case "bye":
+                OnUi(() => { if (_inBall.Remove("writing") | _inBall.Remove("panel")) ApplyBall(); }); // 界面进程退了，写作台也就不在了
                 _uiReady = false; // 它要退了，之后的请求先记着，等它退完再拉新的
                 _lastPage = (string?)req["page"];
                 return null;
@@ -496,6 +594,13 @@ public partial class App : Application
                 return null;
             case "tasks-changed":
                 if (Hub.Tasks.Refresh() is false) ScheduleReminders(); // 读到了新的会通过 Changed 重排提醒
+                return null;
+            case "shrunk":
+                var what = (string?)req["what"];
+                if (what is "writing" or "panel") OnUi(() => ShrinkToBall(what));
+                return null;
+            case "writing-closed":
+                OnUi(WritingClosed);
                 return null;
             case "apply-api":
                 if (ChangedOutside()) ReloadConfig(showSuccess: false); else ApplyApi();
@@ -904,6 +1009,7 @@ public partial class App : Application
         _link?.Dispose();
         if (_uiMutex is not null) { try { _uiMutex.ReleaseMutex(); } catch (ApplicationException) { } _uiMutex.Dispose(); }
         _sticky?.Close();
+        _ball?.Close();
         _watcher?.Dispose();
         Api?.Dispose();
         Hub?.Scripts.StopAll();

@@ -82,6 +82,7 @@ public sealed class LauncherSettings
     public ApiSettings Api { get; set; } = new();
     /// <summary>桌面上的每日计划便利贴。</summary>
     public StickySettings Sticky { get; set; } = new();
+    public BallSettings Ball { get; set; } = new();
     public WritingSettings Writing { get; set; } = new();
 
     [JsonExtensionData]
@@ -107,6 +108,20 @@ public sealed class StickySettings
     public double? Y { get; set; }
     public double Width { get; set; } = 300;
     public double Height { get; set; } = 400;
+    /// <summary>缩成了悬浮球：便利贴不显示，悬浮球显示，点球再展开。</summary>
+    public bool InBall { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>桌面悬浮球：便利贴、写作台、工作台一键缩成屏幕边上的小球，点一下再展开。</summary>
+public sealed class BallSettings
+{
+    /// <summary>什么都没缩起来时也一直显示，当成一个随手点的入口。</summary>
+    public bool AlwaysShow { get; set; }
+    public double? X { get; set; }
+    public double? Y { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; set; }
